@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nilefinreports"
+version = "2.0.0rc10"
+description = "Local-first financial statement registry and research engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+econometrics = ["numpy>=1.26,<3"]
+structured = ["defusedxml>=0.7.1,<1", "lxml>=5,<7"]
+research = ["pdfplumber>=0.11,<1", "openpyxl>=3.1,<4", "reportlab>=4,<5", "defusedxml>=0.7.1,<1"]
+pdf = ["pypdf>=5,<7"]
+ocr = ["pypdfium2>=4,<6", "Pillow>=13,<14"]
+cell-ocr = ["pypdfium2>=4,<6", "Pillow>=13,<14", "numpy>=1.26,<3"]
+analytics = ["duckdb>=2.0.1,<3"]
+dev = ["duckdb>=2.0.1,<3", "pytest>=8", "pytest-cov>=6.2", "coverage>=7.10", "pypdf>=5,<7", "pypdfium2>=4,<6", "Pillow>=13,<14", "pdfplumber>=0.11,<1", "openpyxl>=3.1,<4", "reportlab>=4,<5", "defusedxml>=0.7.1,<1", "lxml>=5,<7", "numpy>=1.26,<3"]
+
+[project.scripts]
+nilefin = "nilefinreports.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+nilefinreports = ["demo/*.csv"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+patch = ["subprocess"]
+branch = true
+source = ["nilefinreports"]

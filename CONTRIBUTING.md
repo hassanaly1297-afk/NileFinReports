@@ -1,0 +1,3 @@
+# Contributing
+
+Contributions to source adapters, Arabic parsing and data-quality tests are welcome. Open an issue describing the research problem, then submit a focused pull request with tests. Run `python -m pip install -e '.[dev]'` and `python -m pytest -q` first. Do not commit confidential data, credentials, scraped personal information or copyrighted report copies. Use synthetic test fixtures. Follow source access policies. Explain changes and assumptions, and treat candidate extraction as unverified until a reviewer checks the source. Be respectful and constructive. By submitting a contribution you agree to license it under the project's MIT license.

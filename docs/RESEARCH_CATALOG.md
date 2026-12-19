@@ -1,0 +1,14 @@
+# Egyptian financial-report catalog and academic panel
+
+Use an independent copy of your own database. Public releases intentionally omit private research files and third-party PDFs.
+
+- `nilefin --db research.sqlite init`: initialize registry; use the existing private database instead when available.
+- `nilefin --db research.sqlite scan-folder "${YOUR_REPORT_DIRECTORY}"`: recursively index regular PDF files below an explicitly selected directory (maximum 25,000 files; 100 MB each). SHA-256 deduplicates identical bytes, not report identity. Links/reparse points are excluded; roots cannot be whole drives. Default does not parse PDF content. Optional `--trusted-text` parses three initial pages of explicitly trusted PDFs; it is not sandboxed.
+- `nilefin --db research.sqlite dashboard --local-root "${YOUR_REPORT_DIRECTORY}" --port 8765`: localhost catalog, use /catalog?lang=ar or en. Filter research case snapshots and local documents separately; scan up to 2,500 locations from the UI or use CLI for larger collections. Download checks current bytes against indexed SHA-256. Only configured root is authorized. Do not expose localhost server through a public proxy.
+- `nilefin --db research.sqlite local-documents` and `research-cases`: JSON registers.
+- `nilefin --db research.sqlite import-research-cases cases.csv`: immutable research snapshot (fields: ticker, year, statement_type, historical_status, latest_status, url, relative_path, sha256, evidence, snapshot). The registry must already contain the tickers. No promotion to reviewed.
+- `nilefin --db research.sqlite local-review --help`: review identity only after inspecting original company, annual period and scope. Keep the audit note. A report does not approve its financial values.
+- `nilefin research-panel packets.json panel.xlsx --format xlsx`: input a JSON array with ticker, year, statement_type, currency (ISO three uppercase letters), unit (units/thousands/millions), sha256, document_pages, optional fiscal_end (ISO date), status=manual_transcription, figures (field -> {value, page, note}). Values quoted as decimal strings; only known financial items are supported. Do not invent missing figures. Output XLSX wide panel and long evidence, JSON both, CSV long evidence. Exact decimal values are text in XLSX to avoid precision loss; explicitly convert validated numeric columns in analysis tools. No imputation; duplicate firm/year/scope rejected; no point-in-time assertion. Distinguish standalone and consolidated.
+- No independent verification is implied. PDF language/currency/year and source identity must be checked manually. The user controls research definitions, sources and access permissions.
+
+Windows/macOS runtime and link race behavior have not been validated on those OSes. Scan only directories you control, not shared writable or hostile trees.

@@ -1,0 +1,14 @@
+{
+  "ticker": "DEMO",
+  "year": 2025,
+  "statement_type": "standalone",
+  "currency": "EGP",
+  "unit": "units",
+  "figures": {
+    "assets": {"value": "1250", "page": 1, "note": "Synthetic test document, first amount on assets line"},
+    "prior_assets": {"value": "1000", "page": 1, "note": "Synthetic test document, second amount on assets line"},
+    "liabilities": {"value": "750", "page": 1, "note": "Synthetic test document, liabilities line"},
+    "equity": {"value": "500", "page": 1, "note": "Synthetic test document, equity line"},
+    "net_income": {"value": "120", "page": 1, "note": "Synthetic test document, profit line"}
+  }
+}

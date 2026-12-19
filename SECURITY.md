@@ -1,0 +1,21 @@
+# Security
+
+This is a local single-user application. Do not expose the dashboard to external networks. Use trusted local files and trusted publisher URLs. The dashboard binds to loopback, checks Host headers and uses a random CSRF token for POST requests. It is not authenticated multi-user software.
+
+The opt-in collector rejects non-public addresses, nonstandard ports and unapproved robots requests, disables proxies and checks redirects. The collector connects directly to an address from the validated DNS response and preserves hostname verification for TLS, reducing DNS rebinding exposure. It has not undergone independent penetration testing; do not expose it as a server API or treat it as an isolation boundary. Size and timeout limits are best-effort, not a sandbox. PDF parsing can consume resources; avoid untrusted or unusually complex documents, keep dependencies updated and use an isolated environment when appropriate.
+
+Report security issues privately to the eventual repository maintainer using GitHub private vulnerability reporting if enabled. Do not post sensitive research records or exploit details in public issues. No independent security audit has been performed.
+
+## 1.2 controls
+
+- Explicit IP multicast/reserved/mapped-address rejection; HTTPS downgrades blocked. HTTP sources remain unencrypted.
+- Dashboard rejects cross-origin POSTs, nonmatching tokens and oversized forms. It remains single-user and loopback-only.
+- OCR runs in a child process with page, file, pixel and time limits; this is **not** a sandbox, antivirus or proof against malicious PDFs. Native PDF parsing remains in-process. Use isolated execution for untrusted files.
+- Cloud AI is disabled unless explicitly allowed, uses a fixed TLS endpoint and sends minimized candidate data. `store: false` does not imply zero retention. Keys are environment-only; no provider response or key is printed by the API error handler.
+- GitHub security workflow runs Bandit and pip-audit; no remote scan has been completed. Independent audit, penetration testing, current dependency review and production hardening remain required.
+
+## RC4
+Untrusted PDF parsing is disabled by default. Explicit trusted-document opt-in is required. Linux OCR attempts socket denial via libseccomp with resource limits; not filesystem isolation or an independent audit. Report suspected vulnerabilities privately; do not send sensitive financial documents or API secrets.
+
+## RC6 completion patch
+Linux restricted intake uses descriptor-relative directory traversal without following symlinks, rejects parent traversal, and validates the bounded response before use. This is in addition to the seccomp worker's existing syscall policy. It does not prove safety against kernel/native library flaws, and legacy trusted-document functions are not a sandbox. Use the restricted function for untrusted input on supported Linux; no automatic fallback. The global HTTP view opens its selected database read-only and is loopback-only. SEC XBRL issuer matching rejects incorrect CIK labels. No current CVE scan or independent review was completed; do not claim certification.

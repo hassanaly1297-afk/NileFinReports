@@ -1,0 +1,2 @@
+# Code of conduct
+We welcome contributors regardless of experience, nationality, language, gender, disability, or background. Be respectful, critique work rather than people, avoid harassment and disclosure of private information. Maintainers may remove abusive content and restrict participation after review. Report conduct issues privately via the repository's private contact channel when configured; never disclose sensitive details publicly. Security vulnerabilities should follow SECURITY.md.

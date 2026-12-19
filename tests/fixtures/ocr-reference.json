@@ -1,0 +1,278 @@
+{
+  "legacy_synthetic_tuned": {
+    "rows": [
+      {
+        "page": 1,
+        "field": "assets",
+        "expected": [
+          "1,250",
+          "1,000"
+        ],
+        "observed": [
+          [
+            "1,250",
+            "1,000"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "liabilities",
+        "expected": [
+          "750"
+        ],
+        "observed": [
+          [
+            "750"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "equity",
+        "expected": [
+          "500"
+        ],
+        "observed": [
+          [
+            "500"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "net_income",
+        "expected": [
+          "120"
+        ],
+        "observed": [
+          [
+            "120"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "assets",
+        "expected": [
+          "1250"
+        ],
+        "observed": [
+          [
+            "1250"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "liabilities",
+        "expected": [
+          "750"
+        ],
+        "observed": [
+          [
+            "750"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "equity",
+        "expected": [
+          "500"
+        ],
+        "observed": [
+          [
+            "500"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "net_income",
+        "expected": [
+          "120"
+        ],
+        "observed": [
+          [
+            "120"
+          ]
+        ],
+        "exact": true
+      }
+    ],
+    "exact_rows": 8,
+    "total_rows": 8,
+    "sha256": "fd29b9a3ffc924c61191f7269106de94a0eece7c91c624941985b4d0e9007daa"
+  },
+  "real_pdf_ocr": {
+    "tested": 0,
+    "reason": "PDF bytes could not be downloaded in local execution environment; web cover inspection is not OCR validation."
+  },
+  "separate_synthetic_stress": {
+    "rows": [
+      {
+        "page": 1,
+        "field": "assets",
+        "expected": [
+          "83,219.50"
+        ],
+        "observed": [
+          [
+            "83,219.50"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "liabilities",
+        "expected": [
+          "(4,875)"
+        ],
+        "observed": [
+          [
+            "(4,875)"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "equity",
+        "expected": [
+          "78,344.50"
+        ],
+        "observed": [
+          [
+            "78,344.50"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 1,
+        "field": "net_income",
+        "expected": [
+          "−920.25"
+        ],
+        "observed": [
+          [
+            "−920.25"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "assets",
+        "expected": [
+          "9876"
+        ],
+        "observed": [
+          [
+            "9871"
+          ]
+        ],
+        "exact": false
+      },
+      {
+        "page": 2,
+        "field": "liabilities",
+        "expected": [
+          "3210"
+        ],
+        "observed": [
+          [
+            "3210"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 2,
+        "field": "equity",
+        "expected": [
+          "6666"
+        ],
+        "observed": [
+          [
+            "1111"
+          ]
+        ],
+        "exact": false
+      },
+      {
+        "page": 2,
+        "field": "net_income",
+        "expected": [
+          "456"
+        ],
+        "observed": [],
+        "exact": false
+      },
+      {
+        "page": 3,
+        "field": "assets",
+        "expected": [
+          "9876"
+        ],
+        "observed": [
+          [
+            "9876"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 3,
+        "field": "liabilities",
+        "expected": [
+          "3210"
+        ],
+        "observed": [
+          [
+            "3210"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 3,
+        "field": "equity",
+        "expected": [
+          "6666"
+        ],
+        "observed": [
+          [
+            "6666"
+          ]
+        ],
+        "exact": true
+      },
+      {
+        "page": 3,
+        "field": "net_income",
+        "expected": [
+          "456"
+        ],
+        "observed": [
+          [
+            "456"
+          ]
+        ],
+        "exact": true
+      }
+    ],
+    "exact_rows": 9,
+    "total_rows": 12,
+    "sha256": "02b41f7dc1935d31a58acf65738a0ec8caba3a46963d8ad97426362467d613ec"
+  }
+}
