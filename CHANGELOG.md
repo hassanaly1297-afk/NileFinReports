@@ -1,3 +1,10 @@
+## 2.0.0rc11 — cross-platform and security review candidate
+
+- Tighten OCR resource caps without raising inherited limits.
+- Preserve primary and alternate numeric evidence and mark every OCR output for human review.
+- Retain reference Linux exact OCR test; explicitly report non-Linux recognition differences rather than treating OCR as verified values.
+- Isolate runtime dependency audit and replace conflicting Semgrep tool dependencies with Bandit and selected Ruff security checks.
+
 ## 2.0.0rc10 — publication review candidate
 
 - Preserve RC9 research functionality and its private/public data boundary.

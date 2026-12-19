@@ -35,3 +35,16 @@ def child_environment():
     import os
     allowed=('PATH','LANG','LC_ALL','LC_CTYPE','SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR','TESSDATA_PREFIX','PYTHONPATH','VIRTUAL_ENV','COVERAGE_PROCESS_CONFIG')
     return {k:v for k,v in os.environ.items() if k.upper() in allowed}
+
+
+def cap_resource(kind, ceiling):
+    """Tighten a POSIX resource limit without raising inherited soft/hard caps.
+
+    macOS and supervised processes can inherit smaller limits. Never request
+    a soft value above the existing hard value or relax a pre-existing cap.
+    """
+    import resource
+    soft, hard = resource.getrlimit(kind)
+    bounded = min([ceiling] + [v for v in (soft, hard) if v != resource.RLIM_INFINITY])
+    resource.setrlimit(kind, (bounded, bounded))
+    return bounded

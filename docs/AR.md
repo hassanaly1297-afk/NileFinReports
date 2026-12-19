@@ -1,10 +1,10 @@
-# SEC data edition — 2.0.0rc10 (Research Preview)
+# SEC data edition — 2.0.0rc11 (Research Preview)
 
 The candidate dataset is available in the private distribution, not public source. See [SEC data edition](SEC_DATA_EDITION.md). Not Stable.
 
 # NileFinReports — دليل الاستخدام العربي
 
-الإصدار التقني `2.0.0rc10` إصدار مرشح للنشر وليس Stable. البرنامج محلي، يجمع روابط التقارير ويحتفظ بمصدر كل قيمة مالية وتاريخ الإفصاح ويتيح التحليل المالي والبحث. لا يحتاج تشغيل النواة إلى API مدفوع.
+الإصدار التقني `2.0.0rc11` إصدار مرشح للنشر وليس Stable. البرنامج محلي، يجمع روابط التقارير ويحتفظ بمصدر كل قيمة مالية وتاريخ الإفصاح ويتيح التحليل المالي والبحث. لا يحتاج تشغيل النواة إلى API مدفوع.
 
 ## التثبيت والتشغيل
 

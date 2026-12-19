@@ -49,10 +49,11 @@ def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, h
 def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
     if os.name == "posix":
         import resource
-        resource.setrlimit(resource.RLIMIT_CORE,(0,0))
-        resource.setrlimit(resource.RLIMIT_FSIZE,(64*1024**2,64*1024**2))
-        resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
-        resource.setrlimit(resource.RLIMIT_CPU,(600,600))
+        from .process_guard import cap_resource
+        cap_resource(resource.RLIMIT_CORE, 0)
+        cap_resource(resource.RLIMIT_FSIZE, 64*1024**2)
+        cap_resource(resource.RLIMIT_AS, 2*1024**3)
+        cap_resource(resource.RLIMIT_CPU, 600)
     from .process_guard import deny_network
     network_denied=deny_network()
     import pypdfium2 as pdfium

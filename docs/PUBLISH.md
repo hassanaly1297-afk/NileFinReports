@@ -12,7 +12,7 @@ the public ZIP, enter its NileFinReports directory, and run:
 git init -b main
 git add -A
 git status --short
-git commit -m "NileFinReports 2.0.0rc10 research preview"
+git commit -m "NileFinReports 2.0.0rc11 research preview"
 git remote add origin https://github.com/YOUR_USERNAME/NileFinReports.git
 git push -u origin main
 ```
@@ -32,7 +32,7 @@ repository settings before making it public. Enable private vulnerability
 reporting, protect main, require passing checks, and enable 2FA. After owner
 approval, Settings > General > Danger Zone > Change repository visibility.
 
-Tag the accepted commit `v2.0.0rc10`, make a GitHub prerelease, attach the tested
+Tag the accepted commit `v2.0.0rc11`, make a GitHub prerelease, attach the tested
 wheel/sdist and SHA-256. Attach a Windows portable artifact only after Windows
 runs succeed; no signed installer is claimed. Never label this Stable while
 the original acceptance matrix is not satisfied.

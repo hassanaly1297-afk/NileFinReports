@@ -25,3 +25,32 @@ def test_alternate_cannot_reclassify_subtotal():
     primary=[words(['مجموع','الأصول','الغير','متداولة','123'])]
     alternate=[words(['مجموع','الأصول','123'])]
     assert not combine_groups(primary,alternate,'ara',100,100)[1]
+
+@pytest.mark.parametrize('limits,ceiling,expected',[
+    ((100,200),600,100), ((-1,200),600,200), ((-1,-1),600,600), ((400,400),0,0)
+])
+def test_cap_resource_never_raises_inherited_limits(monkeypatch,limits,ceiling,expected):
+    import sys
+    import types
+    from nilefinreports.process_guard import cap_resource
+    applied=[]
+    monkeypatch.setitem(sys.modules,'resource',types.SimpleNamespace(
+        RLIM_INFINITY=-1,getrlimit=lambda kind:limits,
+        setrlimit=lambda kind,value:applied.append((kind,value))))
+    assert cap_resource(7,ceiling)==expected
+    assert applied==[(7,(expected,expected))]
+
+
+def test_ocr_numeric_disagreement_remains_review_candidate():
+    from nilefinreports.recognition import combine_groups
+    def words(tokens):
+        return [{'text':t,'bbox':[i*20,0,i*20+18,10],'confidence':95.0} for i,t in enumerate(tokens)]
+    primary=[words(['مجموع','حقوق','الملكية','500'])]
+    alternate=[words(['مجموع','حقوق','الملكية','5000'])]
+    _, rows=combine_groups(primary,alternate,'ara',100,100)
+    assert len(rows)==1
+    row=rows[0]
+    assert row['agreement'] is False and row['review_required'] is True
+    assert row['status']=='candidate' and row['number_tokens']==['5000']
+    assert row['primary_evidence'][0]['value']=='500'
+    assert row['alternate_evidence'][0]['value']=='5000'

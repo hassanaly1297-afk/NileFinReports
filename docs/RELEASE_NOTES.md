@@ -1,3 +1,7 @@
+# 2.0.0rc11 — cross-platform and security review candidate
+
+Continues RC10. The OCR child process respects inherited resource limits. All OCR numerical results retain primary and alternate evidence and require human review. Linux reference fixture accuracy remains enforced; Windows/macOS may recognize digits differently. A cross-platform test passing does not certify Arabic OCR accuracy. Runtime dependency auditing is isolated from static-analysis tooling. See CI logs for actual outcomes.
+
 # 2.0.0rc10 — publication review candidate
 
 This release candidate builds on 2.0.0rc9, preserves its research features, makes

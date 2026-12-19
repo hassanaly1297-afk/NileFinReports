@@ -143,13 +143,17 @@ def combine_groups(primary,alternate,language,width,height):
                 if not conflict and other_nums and (field or other_field):
                     alt=other_nums; field=field or other_field
         if not field: continue
-        selected=join_grouped_integers(alt or nums)
+        primary_numbers=join_grouped_integers(nums)
+        alternate_numbers=join_grouped_integers(alt) if alt else []
+        selected=alternate_numbers or primary_numbers
         if not selected: continue
         def positions(items):
             return [{**n,'bbox_normalized':[round(v/d,6) for v,d in zip(n['bbox'],(width,height,width,height))]} for n in items]
         output.append({'field':field,'line':text,'number_tokens':[n['token'] for n in selected],
                        'numeric_evidence':positions(selected),'primary_evidence':positions(nums),
+                       'alternate_evidence':positions(alternate_numbers),
                        'recognizer':'fas+ara' if alt else language,
-                       'agreement':([n['value'] for n in nums]==[n['value'] for n in alt]) if alt else None,
+                       'agreement':([n['value'] for n in primary_numbers]==[n['value'] for n in alternate_numbers]) if alt else None,
+                       'review_required':True,
                        'status':'candidate'})
     return '\n'.join(texts),output
