@@ -16,6 +16,8 @@ cells exactly. In a separate reviewer-selected development check, one of
 six cells was recovered and five withheld. Review every figure against its
 source before analysis.
 
+**Archive and citation:** [Zenodo DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174) (version 2.0.0rc15). Cite the software and original financial data sources separately.
+
 ## What works
 
 - SQLite report registry, source-link discovery, candidate/review/exclusion tracking, backups and coverage exports.

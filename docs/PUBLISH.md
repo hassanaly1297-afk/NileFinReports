@@ -5,8 +5,12 @@ platform workflows and verify the exact commit before tagging it. Keep
 private material out of commits, artifacts, screenshots and issue attachments.
 Use a new candidate tag for changed code. Attach the checked wheel, sdist
 and SHA256SUMS.txt to GitHub Releases. Verify all three digests.
-For archival citation, connect the authorized GitHub account to Zenodo,
-enable this repository and check the deposited record before adding its DOI.
+The RC15 public source distribution is archived on Zenodo under MIT:
+[version DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174),
+[concept DOI 10.5281/zenodo.25454173](https://doi.org/10.5281/zenodo.25454173).
+For future releases, archive only the verified public distribution as a new
+version of the existing record, verify its DOI, and update citation metadata.
+Do not grant access to private repositories or include private datasets.
 
 ## PyPI (manual only)
 

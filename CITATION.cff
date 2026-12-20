@@ -2,10 +2,13 @@ cff-version: 1.2.0
 message: "If you use this software, cite the release and the original financial data sources."
 title: NileFinReports
 version: 2.0.0rc15
+date-released: '2026-12-20'
+doi: 10.5281/zenodo.25454174
 type: software
 authors:
   - family-names: Aboelill
     given-names: Hassan Ali Mohammed
+    affiliation: Assiut University
   - name: NileFinReports contributors
 license: MIT
 repository-code: "https://github.com/hassanaly1297-afk/NileFinReports"
