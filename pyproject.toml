@@ -4,8 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nilefinreports"
-version = "2.0.0rc14"
+version = "2.0.0rc15"
 description = "Local-first financial statement registry and research engine"
+authors = [{name = "Hassan Ali Mohammed Aboelill"}]
+keywords = ["financial statements", "accounting", "Egyptian Exchange", "OCR", "research", "financial analytics"]
+classifiers = ["Development Status :: 4 - Beta", "Intended Audience :: Science/Research", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3.11", "Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13", "Topic :: Office/Business :: Financial :: Accounting"]
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -14,7 +17,7 @@ dependencies = []
 
 [project.urls]
 Repository = "https://github.com/hassanaly1297-afk/NileFinReports"
-Documentation = "https://github.com/hassanaly1297-afk/NileFinReports/blob/main/docs/index.md"
+Documentation = "https://hassanaly1297-afk.github.io/NileFinReports/"
 Issues = "https://github.com/hassanaly1297-afk/NileFinReports/issues"
 
 [project.optional-dependencies]

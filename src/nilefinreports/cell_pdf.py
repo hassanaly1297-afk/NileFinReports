@@ -19,7 +19,6 @@ def worker(regions,dpi,previews=False):
     for encoding in ('utf-16-le','utf-16-be','utf-8','latin-1'): codecs.lookup(encoding)
     import pypdfium2 as pdfium
     from .digits import GlyphRecognizer
-    from .analysis import normalize
     os.environ['OMP_THREAD_LIMIT']='1'
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
     resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
@@ -30,13 +29,14 @@ def worker(regions,dpi,previews=False):
     from PIL import Image, ImageOps
     tess=Tess('fas+ara')
     tess.lib.TessBaseAPISetPageSegMode(tess.handle,7)
-    tess.lib.TessBaseAPISetVariable(tess.handle,b'tessedit_char_whitelist','0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.encode())
+    # Never erase punctuation or letters: that can turn a negative, decimal,
+    # or uncertain amount into a plausible but incorrect unsigned integer.
     english=Tess('eng')
     english.lib.TessBaseAPISetPageSegMode(english.handle,7)
     # Do not whitelist away punctuation or letters; strict numeric grammar below.
     with Image.new('RGB',(40,20),'white') as blank:
         model.read(blank);tess.read(blank)
-        english_cell(english,blank)
+        unsigned_cell(tess,blank);grouped_cell(tess,blank);english_cell(english,blank)
     for fd in os.listdir('/proc/self/fd'):
         if int(fd)>2:
             try:os.close(int(fd))
@@ -63,10 +63,8 @@ def worker(regions,dpi,previews=False):
                             box=[round(v*d) for v,d in zip(r['bbox'],(image.width,image.height,image.width,image.height))]
                             with image.crop(box) as cell:
                                 result=model.read(cell)
-                                groups=tess.read(cell)
-                                raw=''.join(normalize(w['text']).replace(' ','') for row in groups for w in row)
-                                other=raw if raw.isascii() and raw.isdigit() and len(raw)<=18 else None
-                                rows.append({**r,'sha256':digest,'pixel_bbox':box,'glyph_candidate':result['value'],'glyph_details':result['glyphs'],'abstention_reason':result['reason'],'tesseract_candidate':other,'tesseract_english_candidate':english_cell(english,cell),'agreement':result['value'] is not None and result['value']==other,'status':'candidate','review_required':True,**({'preview':raster(cell,800,180)} if previews else {})})
+                                other=unsigned_cell(tess,cell)
+                                rows.append({**r,'sha256':digest,'pixel_bbox':box,'glyph_candidate':result['value'],'glyph_details':result['glyphs'],'abstention_reason':result['reason'],'tesseract_candidate':other,'tesseract_english_candidate':english_cell(english,cell),'tesseract_grouped_candidate':grouped_cell(tess,cell),'agreement':result['value'] is not None and result['value']==other,'status':'candidate','review_required':True,**({'preview':raster(cell,800,180)} if previews else {})})
                     finally:image.close()
                 finally:bitmap.close()
             finally:page.close()
@@ -89,6 +87,66 @@ def english_cell(engine,image):
     try: value=decimal_token(tokens[0])
     except (ValueError,ArithmeticError):return None
     return value if len(value)<=48 and len(value.lstrip('-').replace('.',''))<=30 else None
+
+
+def unsigned_cell(engine,image):
+    """Strict unsigned integer candidate with independent crop preprocessing.
+
+    Do not concatenate distinct OCR words, silently remove punctuation, or
+    reinterpret a signed/decimal OCR token as an integer. Conflicting
+    original and enlarged readings are withheld rather than guessed.
+    """
+    from .analysis import normalize
+    import re
+
+    invalid=object()
+
+    def parse(groups):
+        tokens=[normalize(word['text']) for row in groups for word in row]
+        if not tokens:return None
+        if len(tokens)!=1:return invalid
+        token=tokens[0]
+        if not re.fullmatch(r'(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)',token):
+            return invalid
+        value=token.replace(',','')
+        return value if len(value)<=18 else invalid
+
+    from PIL import Image, ImageOps
+    original=parse(engine.read(image))
+    with ImageOps.grayscale(image) as gray:
+        factor=2 if gray.width<=900 and gray.height<=150 else 1
+        with gray.resize((gray.width*factor,gray.height*factor),Image.Resampling.LANCZOS) as enlarged:
+            with ImageOps.expand(enlarged,border=12,fill=255) as padded:
+                alternative=parse(engine.read(padded))
+    if original is invalid or alternative is invalid:return None
+    if original is not None and alternative is not None and original!=alternative:
+        return None
+    return original if original is not None else alternative
+
+
+def grouped_cell(engine,image):
+    """Experimental independent raw-line reading of grouped integer cells.
+
+    Require at least two explicit thousands separators. Short fragments,
+    decimals, negatives and malformed punctuation are withheld. This is a
+    separate candidate, never a replacement for the other OCR evidence.
+    """
+    import re
+    from .analysis import normalize
+    from PIL import Image, ImageOps
+    engine.lib.TessBaseAPISetPageSegMode(engine.handle,13)
+    try:
+        with ImageOps.grayscale(image) as gray:
+            factor=3 if gray.width<=600 and gray.height<=100 else 1
+            with gray.resize((gray.width*factor,gray.height*factor),Image.Resampling.BICUBIC) as enlarged:
+                with ImageOps.expand(enlarged,border=30,fill=255) as padded:
+                    groups=engine.read(padded)
+    finally:
+        engine.lib.TessBaseAPISetPageSegMode(engine.handle,7)
+    tokens=[normalize(word['text']) for row in groups for word in row]
+    if len(tokens)!=1 or not re.fullmatch(r'[0-9]{1,3}(?:,[0-9]{3}){2,5}',tokens[0]):
+        return None
+    return tokens[0].replace(',','')
 
 
 def raster(image,max_width,max_height):
@@ -142,6 +200,9 @@ def validate_result(result,regions,digest,*,previews=False):
         for name in ('glyph_candidate','tesseract_candidate'):
             val=row.get(name)
             if val is not None and (not isinstance(val,str) or not val.isascii() or not val.isdigit() or not 1<=len(val)<=18):raise ValueError('Invalid numeric candidate')
+        if 'tesseract_grouped_candidate' in row:
+            val=row['tesseract_grouped_candidate']
+            if val is not None and (not isinstance(val,str) or not val.isascii() or not val.isdigit() or not 7<=len(val)<=18):raise ValueError('Invalid grouped numeric candidate')
         if 'tesseract_english_candidate' in row:
             import re
             val=row['tesseract_english_candidate']

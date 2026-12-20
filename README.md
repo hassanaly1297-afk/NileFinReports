@@ -7,12 +7,14 @@ source pages and build a reviewable dataset for accounting research. The
 Egyptian catalog works with your own PDFs. A separate public SEC sample
 lets you explore the software before adding private documents.
 
-[Quick start](#quick-start-no-private-data-required) · [Arabic guide](README_AR.md) · [Workflow and FAQ](docs/index.md) · [Benchmark](docs/BENCHMARK.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
+[Quick start](#quick-start-no-private-data-required) · [Arabic guide](README_AR.md) · [Documentation website](https://hassanaly1297-afk.github.io/NileFinReports/) · [Benchmark](docs/BENCHMARK.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
 
-**2.0.0rc14 · Research preview**  
+**2.0.0rc15 · Research preview**  
 In a four-report Arabic pilot, the tool suggested the right reporting scope
 three times and abstained once. It recovered none of eight checked total-assets
-cells exactly. Review every figure against its source before analysis.
+cells exactly. In a separate reviewer-selected development check, one of
+six cells was recovered and five withheld. Review every figure against its
+source before analysis.
 
 ## What works
 
@@ -39,7 +41,7 @@ Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. 
 
 Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
 
-For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc14-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
+For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc15-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 
 ```sh
 nilefin --db my-research/global.sqlite global-import my-facts.csv --format csv

@@ -1,9 +1,9 @@
 # Financial cell review / مراجعة الخلايا المالية
 
-Linux restricted worker, `.[cell-ocr]`, Arabic fonts and Tesseract ara/fas required. Never bypass sandbox for unknown PDFs. Review a local PDF in your normal trusted document viewer, prepare the region JSON described in [CELL_OCR](CELL_OCR.md), and supply its known source URL. The source URL is metadata only; no network fetch. Example:
+Linux restricted worker, `.[cell-ocr]`, Arabic fonts and Tesseract ara/fas required. Never bypass sandbox for unknown PDFs. Review a local PDF in your normal trusted document viewer, prepare the region JSON described in [CELL_OCR](CELL_OCR.md), and supply its known source URL. The source URL is metadata only; no network fetch. Set the shell variable `FILING_URL` to the direct URL of the actual source filing before running this example:
 
 ```sh
-nilefin --db cell-reviews.sqlite cell-review-intake report.pdf regions.json --ticker ABC --kind consolidated --currency EGP --unit thousands --source https://example.org/report.pdf
+nilefin --db cell-reviews.sqlite cell-review-intake report.pdf regions.json --ticker ABC --kind consolidated --currency EGP --unit thousands --source "$FILING_URL"
 nilefin --db registry.sqlite dashboard --review-db cell-reviews.sqlite
 ```
 

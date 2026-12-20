@@ -51,3 +51,31 @@ Three single calls to `analysis.candidates(['Note on the accounts\nTotal assets 
 using Python 3.12 on the same Linux host gave median elapsed times of 674 ms
 before and 23.4 ms after precomputing the normalized label list. This measures
 2,000 synthetic lines in memory, excluding imports, rendering and OCR.
+
+
+## RC15 reviewer-selected cell development check
+
+Three of the same scanned Arabic reports have an explicit total-assets row
+on page five. A reviewer selected the two complete printed year-value cells
+in each, using normalized crop coordinates and the same 300 dpi restricted
+worker. The numeric reference was read from the original image. The fourth
+document was not included in this separate six-cell experiment. It is not
+an independent or representative holdout: the scans were inspected while
+developing the new raw-line candidate.
+
+| Reviewer-guided measure | RC14 | RC15 |
+| --- | ---: | ---: |
+| Exact complete candidate (any recognizer) | 0/6 | 1/6 |
+| Incorrect non-empty candidate | 6/6 | 0/6 |
+| All recognizers abstained | 0/6 | 5/6 |
+
+The old Arabic/Persian pass could concatenate fragments and lose punctuation.
+The new pass withholds incompatible readings; the additional raw-line
+recognizer returns a separate candidate only for a complete token with
+at least two explicit thousands separators. It recovered one exact total
+on this development sample. Five cells still require manual transcription.
+The original 0/8 automatic-page benchmark is unchanged and should not be
+compared directly with these reviewer-selected results. No financial source
+files, cell crops, issuer identities or numeric reference values are shipped.
+Independent evaluation, including real English and mixed-language Egyptian
+filings, remains necessary before any stable accuracy claim.

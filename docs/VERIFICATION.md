@@ -1,3 +1,14 @@
+# RC15 local verification
+
+Linux, Python 3.12: 481 passing tests; 84.94% combined line/branch
+coverage (88.61% lines, 77.31% branches). The selected Ruff security
+rules passed. Bandit: eight low, zero medium/high findings. The isolated
+runtime dependency audit found no known vulnerabilities in 17 indexed
+packages; the unpublished package itself is not indexed. See the
+[reviewer-guided pilot](BENCHMARK.md) and exact commit's
+[Actions](https://github.com/hassanaly1297-afk/NileFinReports/actions).
+These local results do not certify financial accuracy or external publication.
+
 # RC14 local verification
 
 Linux, Python 3.12: 455 passing tests, 84.71% branch-aware coverage.
@@ -20,7 +31,7 @@ The published prerelease [v2.0.0rc13](https://github.com/hassanaly1297-afk/NileF
 | [Security CI](https://github.com/hassanaly1297-afk/NileFinReports/actions/runs/50559166694) | 2/2 jobs; runtime and scanner |
 | Local pip-audit | 17 auditable packages, 0 known vulnerabilities; the unpublished NileFinReports package itself was not indexed |
 | Local Bandit and Ruff security subset | 0 medium/high Bandit findings, 9 low; selected Ruff rules passed |
-| [CodeQL](https://github.com/hassanaly1297-afk/NileFinReports/security/code-scanning) | 3 previous alerts closed after RC13 hardening, 0 open on main at review |
+| CodeQL (owner-only alert panel; [public workflow runs](https://github.com/hassanaly1297-afk/NileFinReports/actions)) | 3 previous alerts closed after RC13 hardening, 0 open on main at review |
 | Public file audit | 166 content files matched their SHA-256 manifest; no selected credential/path patterns or disallowed private types found |
 
 The release assets' SHA-256 digests are on the release page and in its SHA256SUMS.txt. The source manifest is a separate file. These checks are not an independent security audit, proof of financial accuracy, or a stable-production guarantee. Native Windows installers and independent representative OCR validation remain unverified. OCR values require source review.

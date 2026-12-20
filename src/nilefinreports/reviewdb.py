@@ -61,6 +61,7 @@ def intake(con,pdf,regions,ctx,dpi=180):
             ident=hashlib.sha256(dump([digest,ctx,row['page'],row['field'],row['period'],row['bbox']]).encode()).hexdigest()
             candidate={k:row[k] for k in ('page','field','period','bbox','glyph_candidate','tesseract_candidate','agreement','glyph_details','abstention_reason')}
             candidate['tesseract_english_candidate']=row.get('tesseract_english_candidate')
+            candidate['tesseract_grouped_candidate']=row.get('tesseract_grouped_candidate')
             con.execute('INSERT OR IGNORE INTO review_cells VALUES (?,?,?,?,?,?)',(ident,digest,row['page'],dump(ctx),dump(candidate),dump(row['preview'])))
             ids.append(ident)
         con.execute('RELEASE cell_intake')

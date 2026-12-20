@@ -1,3 +1,14 @@
+## 2.0.0rc15 — Financial-cell OCR and documentation links
+
+Correct the published project logo and source-code links. Harden the unsigned
+Arabic/Persian cell candidate against lost signs, punctuation, ambiguous
+words and contradictory readings. Add a separate, strict grouped-integer
+raw-line candidate for reviewer-selected cells; retain every result as
+unapproved evidence. The small development pilot recovered one of six selected
+cells and withheld five; it is not evidence of production OCR accuracy.
+Prepare a separate manual TestPyPI OIDC target. This remains a research
+prerelease; see the benchmark and publishing instructions.
+
 ## 2.0.0rc14 — Accounting and document review
 
 Preserve small reconciliation differences at large magnitudes. Recognize

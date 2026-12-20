@@ -7,7 +7,7 @@ control. The dashboard is not suitable for internet exposure or shared hosting.
 ## Local HTTP request flow
 
 1. The CLI starts the workspace/dashboard. In
-   [dashboard.py](../src/nilefinreports/dashboard.py), `serve()` binds the
+   [dashboard.py](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/src/nilefinreports/dashboard.py), `serve()` binds the
    HTTP server to 127.0.0.1 and creates a random 32-byte CSRF token with
    `secrets.token_hex(32)`. The token lives in the server process.
 2. The request handler validates Host for both GET and POST requests; only
@@ -25,7 +25,7 @@ control. The dashboard is not suitable for internet exposure or shared hosting.
 
 ## Optional AI credentials
 
-[ai.py](../src/nilefinreports/ai.py) requires explicit `--allow-cloud` consent
+[ai.py](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/src/nilefinreports/ai.py) requires explicit `--allow-cloud` consent
 and reads OPENAI_API_KEY from the environment. It validates and minimizes
 candidate data, then sends an HTTPS POST to api.openai.com/v1/responses using
 an Authorization: Bearer header. It does not store the key in the workspace
@@ -33,9 +33,9 @@ or print it in the handled HTTP error. No OAuth exchange or refresh is
 implemented. Outputs are candidate priorities, not approved financial facts;
 store=false does not guarantee zero provider retention.
 
-[local_ai.py](../src/nilefinreports/local_ai.py) optionally calls an Ollama
+[local_ai.py](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/src/nilefinreports/local_ai.py) optionally calls an Ollama
 service on 127.0.0.1:11434; no provider credential is implemented for that
-loopback integration. [process_guard.py](../src/nilefinreports/process_guard.py)
+loopback integration. [process_guard.py](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/src/nilefinreports/process_guard.py)
 restricts environment variables inherited by OCR subprocesses.
 
 Set credentials in a private environment before invoking an explicitly

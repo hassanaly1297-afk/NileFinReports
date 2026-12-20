@@ -32,7 +32,14 @@ issuers. The Egyptian registry in the demo uses synthetic examples.
 | Analyze facts | globaldb.py stores dated rows separately | Check currency, filing date and scope |
 | Export | CLI or read-only browser view | Preserve the original source reference |
 
-[User guide](USAGE.md) · [Egyptian catalog](RESEARCH_CATALOG.md) · [Human review](HUMAN_REVIEW.md) · [Benchmark](BENCHMARK.md) · [Developer and API guide](DEVELOPERS.md) · [Credentials](AUTHENTICATION.md)
+### Documentation
+
+- [User guide](USAGE.md), [Arabic guide](AR.md), [Egyptian catalog](RESEARCH_CATALOG.md)
+- [Human review](HUMAN_REVIEW.md), [Cell OCR](CELL_OCR.md), [Benchmark](BENCHMARK.md)
+- [Analytics](ANALYTICS.md), [SEC data edition](SEC_DATA_EDITION.md), [Quarterly data](SEC_QUARTER_CONTINUATION.md)
+- [Developer guide](DEVELOPERS.md), [Authentication and credentials](AUTHENTICATION.md), [Threat model](THREAT_MODEL.md)
+- [Acceptance matrix](ACCEPTANCE_MATRIX.md), [Verification](VERIFICATION.md), [Release notes](RELEASE_NOTES.md), [Publishing](PUBLISH.md)
+- [Checkpoint continuation](CHECKPOINT_CONTINUATION.md), [External completion](EXTERNAL_COMPLETION.md)
 
 ## Troubleshooting
 
