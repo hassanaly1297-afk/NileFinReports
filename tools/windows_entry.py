@@ -14,6 +14,9 @@ def dispatch(argv=None):
         except Exception as exc:
             print(str(exc),file=sys.stderr);return 2
         return 0
+    if not args or args==['--launcher']:
+        from nilefinreports.launcher import main as launch
+        launch();return 0
     # Restricted workers are Linux-only; fail closed, never fall through to a trusted mode.
     if args[:2] in (['-m','nilefinreports.cell_pdf'],['-m','nilefinreports.secure_pdf']):
         print('Restricted worker is not available in the Windows package',file=sys.stderr);return 2

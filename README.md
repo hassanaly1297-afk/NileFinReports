@@ -9,14 +9,28 @@ lets you explore the software before adding private documents.
 
 [Quick start](#quick-start-no-private-data-required) · [Arabic guide](README_AR.md) · [Documentation website](https://hassanaly1297-afk.github.io/NileFinReports/) · [Benchmark](docs/BENCHMARK.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
 
-**2.0.0rc15 · Research preview**  
+**2.0.0rc16 · Research workflow candidate**  
 In a four-report Arabic pilot, the tool suggested the right reporting scope
 three times and abstained once. It recovered none of eight checked total-assets
 cells exactly. In a separate reviewer-selected development check, one of
 six cells was recovered and five withheld. Review every figure against its
 source before analysis.
 
-**Archive and citation:** [Zenodo DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174) (version 2.0.0rc15). Cite the software and original financial data sources separately.
+**Previous release archive and citation:** [Zenodo DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174) (version 2.0.0rc15). Cite the software and original financial data sources separately.
+
+## Researcher workflow (new in RC16)
+
+Open the Windows launcher, choose a report directory, and open the catalog.
+Indexing creates fingerprints only; it is not financial extraction. Add any
+missing issuer in the registry. From a local report, open **Review & extract**,
+confirm the report identity, explicitly choose the extraction mode, examine
+candidate rows and transcribe values with a page, reviewer, currency and unit.
+Only the saved reviewer attestations enter the research panel. Download the
+reviewed panel/evidence workbook and use the separate Excel batch-ratio
+template for manually prepared data. The source-page discovery tool only
+suggests links after explicit consent to contact a public source.
+
+[Workflow guide and limitations](docs/WORKFLOW_RC16.md) · [الدليل العربي](README_AR.md)
 
 ## What works
 
@@ -43,7 +57,7 @@ Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. 
 
 Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
 
-For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc15-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
+For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc16-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument; opens a graphical launcher). Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 
 ```sh
 nilefin --db my-research/global.sqlite global-import my-facts.csv --format csv

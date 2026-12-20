@@ -1,3 +1,19 @@
+## 2.0.0rc16 — Local report-to-panel research workflow (candidate)
+
+- Add explicit report-folder selection and a local GUI launcher with workspace
+  locking, port contention recovery and orderly stop/restart.
+- Link catalog PDF fingerprints to identity review, bounded native/OCR candidate
+  extraction, explicit per-field transcriptions, source pages, review history,
+  ratio tables and panel/evidence exports.
+- Preserve candidate/review boundaries; no automatic approval of OCR values.
+  Add Excel batch ratio templates, reviewed TSV/CSV input and trusted XLSX CLI
+  import. Display missing inputs and formatted rates without raw JSON.
+- Add a consent-based public source-page link discovery UI, OCR language
+  diagnostics, POST/Redirect/GET for scans and ratios, and catalog filter
+  preservation. Previous RC15 DOI is unchanged.
+- Windows desktop installer, language packaging, real representative OCR
+  validation and independent accounting/security review remain acceptance gaps.
+
 ## 2.0.0rc15 — Financial-cell OCR and documentation links
 
 Correct the published project logo and source-code links. Harden the unsigned

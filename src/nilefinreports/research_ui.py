@@ -1,0 +1,235 @@
+"""Report-to-panel workflow. Local files and candidate evidence stay unapproved."""
+import io
+import json
+import re
+import tempfile
+from pathlib import Path
+from . import analysis, collection, core, panel
+
+FIELDS = panel.FIELDS
+MAX_CANDIDATES = 1000
+FIELD_AR = {'assets':'إجمالي الأصول','liabilities':'إجمالي الالتزامات','equity':'حقوق الملكية','current_assets':'الأصول المتداولة','current_liabilities':'الالتزامات المتداولة','revenue':'الإيرادات','net_income':'صافي الربح','gross_profit':'مجمل الربح','cost_of_sales':'تكلفة المبيعات','operating_cash_flow':'التدفقات التشغيلية','investing_cash_flow':'التدفقات الاستثمارية','financing_cash_flow':'التدفقات التمويلية','opening_cash':'النقدية أول الفترة','closing_cash':'النقدية آخر الفترة','dividends':'توزيعات الأرباح','retained_earnings':'الأرباح المحتجزة','prior_assets':'أصول أول الفترة','prior_equity':'حقوق الملكية أول الفترة'}
+
+
+def schema(con):
+    collection.schema(con)
+    con.execute("""CREATE TABLE IF NOT EXISTS report_extractions (
+        sha256 TEXT PRIMARY KEY REFERENCES local_documents(sha256),
+        pages INTEGER NOT NULL, processed INTEGER NOT NULL, method TEXT NOT NULL,
+        candidates TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS report_transcriptions (
+        id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL REFERENCES local_documents(sha256),
+        identity TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
+        currency TEXT NOT NULL, unit TEXT NOT NULL, page INTEGER NOT NULL,
+        note TEXT NOT NULL, reviewer TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
+
+
+def document(con, digest):
+    schema(con)
+    if not re.fullmatch('[0-9a-f]{64}',digest): raise ValueError('Invalid PDF fingerprint')
+    row=con.execute('SELECT * FROM local_documents WHERE sha256=?',(digest,)).fetchone()
+    if not row: raise ValueError('Unknown report')
+    return dict(row)
+
+
+def extract(con,digest,root,mode,confirmed,language='ara+eng',max_pages=10):
+    """Snapshot and verify the PDF, then use an explicitly selected parser.
+    Trusted parsing on Windows is not a sandbox; restricted Linux never falls back.
+    """
+    document(con,digest)
+    if mode not in ('text','ocr','restricted') or confirmed is not True:
+        raise ValueError('Select an extraction method and confirm the source/trust boundary')
+    if not 1<=max_pages<=20: raise ValueError('Choose 1–20 pages')
+    raw=collection.fetch_local(con,digest,root)
+    if len(raw)>25_000_000: raise ValueError('Extraction limited to 25 MB; use a reviewed page subset')
+    with tempfile.TemporaryDirectory(prefix='nilefin-report-') as temp:
+        path=Path(temp)/'report.pdf';path.write_bytes(raw)
+        if mode=='text':
+            result=analysis.extract_pdf(path,max_pages,trusted=True)
+        elif mode=='ocr':
+            from . import ocr
+            result=ocr.extract(path,max_pages,language,200,trusted=True,hybrid=True)
+        else:
+            from . import secure_pdf
+            result=secure_pdf.extract(path,max_pages,200,language)
+    if result['sha256']!=digest: raise ValueError('Extraction fingerprint mismatch')
+    rows=result['candidates']
+    # Store bounded, literal evidence, not automatically selected figures.
+    if len(rows)>MAX_CANDIDATES: raise ValueError('Too many candidate rows; reduce page count')
+    clean=[]
+    for r in rows:
+        if r['field'] not in analysis.LABELS or not 1<=r['page']<=result['pages_processed']:
+            raise ValueError('Invalid candidate evidence')
+        clean.append({'field':r['field'],'page':r['page'],'line':str(r['line'])[:2000],
+                      'tokens':[str(t)[:100] for t in r['number_tokens'][:60]]})
+    con.execute("""INSERT INTO report_extractions VALUES (?,?,?,?,?,?)
+        ON CONFLICT(sha256) DO UPDATE SET pages=excluded.pages,processed=excluded.processed,
+        method=excluded.method,candidates=excluded.candidates,recorded_at=excluded.recorded_at""",
+        (digest,result['total_pages'],result['pages_processed'],mode,json.dumps(clean,ensure_ascii=False),collection.now()))
+    return len(clean)
+
+
+def identity(row):
+    return json.dumps([row['ticker'],row['year'],row['statement_type'],row['frequency']],ensure_ascii=False)
+
+
+def save_value(con,digest,field,value,currency,unit,page,reviewer,note,confirmed,expected_revision=0):
+    row=document(con,digest)
+    if row['status']!='reviewed' or row['frequency']!='annual':
+        raise ValueError('First review the annual report identity against the original document')
+    if confirmed is not True or field not in FIELDS or not reviewer.strip() or not note.strip():
+        raise ValueError('Original-page confirmation, financial field, reviewer and evidence note required')
+    if len(reviewer)>100 or len(note)>2000:raise ValueError('Review note or name too long')
+    if not re.fullmatch(r'-?[0-9]{1,30}(\.[0-9]{1,15})?',value):
+        raise ValueError('Use a signed decimal without grouping separators')
+    if not re.fullmatch('[A-Z]{3}',currency) or unit not in panel.SCALE or not 1<=page<=100000:
+        raise ValueError('Confirm currency, units and source page')
+    e=con.execute('SELECT pages FROM report_extractions WHERE sha256=?',(digest,)).fetchone()
+    if e and page>e['pages']: raise ValueError('Page exceeds document length')
+    if not con.in_transaction: con.execute('BEGIN IMMEDIATE')
+    # Identity can be changed by a different open tab. Never carry forward stale values.
+    current=document(con,digest)
+    if identity(row)!=identity(current) or current['status']!='reviewed':raise ValueError('Report identity changed; reload')
+    latest=con.execute('SELECT max(id) FROM report_transcriptions WHERE sha256=? AND identity=? AND field=?',(digest,identity(row),field)).fetchone()[0] or 0
+    if latest!=expected_revision:raise ValueError('Stale review; reload the report')
+    con.execute('INSERT INTO report_transcriptions(sha256,identity,field,value,currency,unit,page,note,reviewer,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                (digest,identity(row),field,value,currency,unit,page,note.strip(),reviewer.strip(),collection.now()))
+
+
+def latest_values(con,row):
+    schema(con)
+    records=con.execute("""SELECT t.* FROM report_transcriptions t
+      WHERE sha256=? AND identity=? AND id=(SELECT max(id) FROM report_transcriptions
+         WHERE sha256=t.sha256 AND identity=t.identity AND field=t.field) ORDER BY field""",
+      (row['sha256'],identity(row)))
+    return {r['field']:dict(r) for r in records}
+
+
+def packets(con):
+    schema(con)
+    result=[]
+    for row in con.execute("SELECT * FROM local_documents WHERE status='reviewed' AND frequency='annual'"):
+        vals=latest_values(con,row)
+        if not vals:continue
+        contexts={(r['currency'],r['unit']) for r in vals.values()}
+        if len(contexts)!=1:raise ValueError(f"Conflicting currency or unit for {row['ticker']} {row['year']}; reconcile before export")
+        currency,unit=next(iter(contexts))
+        e=con.execute('SELECT pages FROM report_extractions WHERE sha256=?',(row['sha256'],)).fetchone()
+        pages=e['pages'] if e else max(x['page'] for x in vals.values())
+        result.append(dict(status='manual_transcription',ticker=row['ticker'],year=row['year'],statement_type=row['statement_type'],
+          currency=currency,unit=unit,sha256=row['sha256'],document_pages=pages,
+          figures={k:dict(value=v['value'],page=v['page'],note=v['note']+' | Reviewer: '+v['reviewer']) for k,v in vals.items()}))
+    return result
+
+
+def ratio_table(result, lang):
+    from .dashboard import ESC
+    from decimal import Decimal, localcontext
+    labels={
+      'current_ratio':('Current ratio','نسبة التداول'),'liabilities_to_assets':('Liabilities / assets','الالتزامات إلى الأصول'),
+      'net_margin':('Net profit margin','هامش صافي الربح'),'return_on_average_assets':('Return on average assets','العائد على متوسط الأصول'),
+      'return_on_average_equity':('Return on average equity','العائد على متوسط حقوق الملكية'),
+      'operating_cash_flow_to_net_income':('Operating cash flow / net income','التدفق التشغيلي إلى صافي الربح'),
+      'gross_margin':('Gross margin','هامش مجمل الربح'),'cash_flow_difference':('Cash flow reconciliation difference','فرق تسوية التدفقات النقدية'),
+      'balance_sheet_difference':('Balance sheet difference','فرق الميزانية')}
+    percent={'liabilities_to_assets','net_margin','return_on_average_assets','return_on_average_equity','gross_margin'}
+    rows=[]
+    for k,(en,ar) in labels.items():
+        v=result.get(k)
+        if v is None:display='غير متاح — مدخلات ناقصة أو مقام صفري' if lang=='ar' else 'Unavailable — missing inputs or zero denominator'
+        else:
+            with localcontext() as ctx:
+                ctx.prec=320
+                n=Decimal(v);display=f'{n*100:,.2f}%' if k in percent else f'{n:,.2f}'
+                if n and k.endswith('_difference') and abs(n)<Decimal('0.005'):
+                    display=format(n,'f')+' (nonzero / غير صفري)'
+        rows.append(f'<tr><th scope="row">{ESC(ar if lang=="ar" else en)}</th><td class="number">{ESC(display)}</td></tr>')
+    return '<table><thead><tr><th>'+('المؤشر' if lang=='ar' else 'Metric')+'</th><th>'+('النتيجة' if lang=='ar' else 'Result')+'</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
+
+
+def shell(title,lang,body,back='/catalog'):
+    from .dashboard import ESC,STYLE
+    ar=lang=='ar'
+    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{ESC(title)}</title><style>{STYLE}</style><header><h1>{ESC(title)}</h1><nav><a href="/?lang={lang}">{"الرئيسية" if ar else "Home"}</a> · <a href="{ESC(back)}">{"رجوع إلى التقارير" if ar else "Back to reports"}</a> · <a href="/research/panel?lang={lang}">{"التحليل البحثي" if ar else "Research panel"}</a></nav></header><main>{body}</main></html>'
+
+
+def render_document(con,digest,root,token,lang,params=''):
+    from .dashboard import ESC,field,select,form
+    row=document(con,digest);ar=lang=='ar';tr=lambda en,a:a if ar else en
+    back='/catalog?'+params
+    def hidden(name,value):return f'<input type="hidden" name="{name}" value="{ESC(value)}">'
+    common=hidden('id',digest)+hidden('return_query',params)
+    title=tr('Report workspace','مساحة التقرير')
+    companies=[('',tr('Select company','اختر الشركة'))]+[(r['ticker'],r['ticker']+' · '+r['name_ar' if ar else 'name_en']) for r in con.execute('SELECT * FROM companies ORDER BY ticker')]
+    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[(k,k) for k in core.TYPES],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],row['frequency'])
+    review+=field('reviewer',tr('Reviewer','المراجع'))+field('note',tr('Identity evidence','دليل هوية التقرير'))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I checked the original title, period and scope','راجعت العنوان والفترة والنوع في المستند الأصلي')+'</label>'
+    body=f'<section><h2>{tr("1. Original report","١. التقرير الأصلي")}</h2><p>SHA-256: <small>{digest}</small></p><p>{tr("Identity status","حالة الهوية")}: {ESC(row["status"])}</p>'
+    if root:
+        body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser","معاينة التقرير في المتصفح")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF","تنزيل التقرير الأصلي")}</a>'
+    body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, add it in the registry first. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأضفها إلى السجل أولاً. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
+    methods=[('text',tr('Native PDF text (trusted files only)','النص الأصلي (ملفات موثوقة فقط)')),('ocr',tr('Hybrid text + OCR (trusted files only)','نص وOCR (ملفات موثوقة فقط)')),('restricted',tr('Restricted Linux worker','العامل المعزول على Linux'))]
+    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('pages',tr('First pages (1–20)','أول صفحات (١–٢٠)'),10,'number')+select('language',tr('OCR language','لغة OCR'),[('ara+eng','Arabic + English'),('eng','English'),('ara','Arabic'),('fas','Persian')])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
+    body+='<section><h2>'+tr('3. Extract candidates','٣. استخراج القيم المرشحة')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values','استخراج مرشحات'),lang)
+    e=con.execute('SELECT * FROM report_extractions WHERE sha256=?',(digest,)).fetchone()
+    if e:
+        rows=json.loads(e['candidates'])
+        body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval","صف مرشح دون اعتماد آلي")} · {e["processed"]}/{e["pages"]} {tr("pages","صفحات")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field","البند")}</th><th>{tr("Original text","النص المستخرج")}</th><th>{tr("Possible tokens","الأرقام المرشحة")}</th></tr></thead><tbody>'
+        for r in rows:
+            body+=f'<tr><td><a target="_blank" rel="noopener" href="/catalog/pdf?id={digest}&amp;view=inline#page={r["page"]}">{r["page"]}</a></td><td>{ESC(FIELD_AR.get(r["field"],r["field"]) if ar else r["field"])}</td><td>{ESC(r["line"])}</td><td>{ESC(" | ".join(r["tokens"]))}</td></tr>'
+        body+='</tbody></table></div>'
+    body+='</section><section><h2>'+tr('4. Review and transcribe','٤. مراجعة وتسجيل القيم')+'</h2>'
+    vals=latest_values(con,row)
+    if row['status']=='reviewed' and row['frequency']=='annual':
+        body+='<p>'+tr('Select one field at a time. Compare it with the PDF, choose the correct year column, sign, currency and unit. Leaving a field absent is valid.','راجع البند والعمود والسنة والإشارة والعملة والوحدة في PDF. اترك البند غير المتوفر فارغاً.')+'</p>'
+        for k in FIELDS:
+            v=vals.get(k,{})
+            label=FIELD_AR.get(k,k) if ar else k.replace('_',' ').title()
+            fields=common+hidden('field',k)+hidden('revision',v.get('id',0))+field('value',tr('Value','القيمة'),v.get('value',''))+field('currency',tr('Currency (ISO code)','العملة'),v.get('currency',''))+select('unit',tr('Unit','الوحدة'),[(x,x) for x in panel.SCALE],v.get('unit','units'))+field('page',tr('Source page','صفحة المصدر'),v.get('page',''),'number')+field('reviewer',tr('Reviewer','المراجع'),v.get('reviewer',''))+field('note',tr('Evidence or correction reason','الدليل أو سبب التصحيح'),v.get('note',''))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Checked original','راجعت الأصل')+'</label>'
+            body+=f'<details><summary>{ESC(label)} · {ESC(v.get("value",tr("Not reviewed","غير مراجع")))}</summary>'+form('research/value',token,fields,tr('Save reviewed value','حفظ القيمة المراجعة'),lang)+'</details>'
+        if vals:
+            contexts={(v['currency'],v['unit']) for v in vals.values()}
+            if len(contexts)==1:body+=ratio_table(analysis.ratios({k:v['value'] for k,v in vals.items()}),lang)
+            else:body+='<p class="notice">'+tr('Conflicting units or currencies; reconcile before calculating.','العملات أو الوحدات غير متوافقة. راجعها قبل الحساب.')+'</p>'
+    else:body+='<p>'+tr('Confirm annual report identity first.','أكد هوية التقرير السنوي أولاً.')+'</p>'
+    body+='</section><section><h2>'+tr('5. Review history','٥. سجل المراجعة')+'</h2><div class="scroll"><table><thead><tr><th>Field / البند</th><th>Value / القيمة</th><th>Page / الصفحة</th><th>Reviewer / المراجع</th><th>Note / الدليل</th><th>Date / التاريخ</th></tr></thead><tbody>'
+    for r in con.execute('SELECT * FROM report_transcriptions WHERE sha256=? ORDER BY id DESC LIMIT 200',(digest,)):
+        body+='<tr>'+''.join('<td>'+ESC(r[k])+'</td>' for k in ('field','value','page','reviewer','note','recorded_at'))+'</tr>'
+    body+='</tbody></table></div></section>'
+    return shell(title,lang,body,back)
+
+
+def render_panel(con,lang):
+    from .dashboard import ESC
+    ar=lang=='ar';tr=lambda e,a:a if ar else e
+    ps=packets(con); title=tr('Research panel','لوحة البيانات البحثية')
+    body='<section><h2>'+tr('Reviewed annual reports','التقارير السنوية المراجعة')+'</h2><p>'+tr('Only explicit manual transcriptions enter this panel. Candidate OCR is excluded. Conflicting reports for a company/year/scope must be reconciled.','لا تدخل إلا القيم التي راجعها المستخدم صراحة. تُستبعد مرشحات OCR ويجب تسوية التقارير المتعارضة.')+'</p>'
+    if not ps:body+='<p class="notice">'+tr('No reviewed financial values yet. Open a report in the catalog to get started.','لا توجد قيم مالية مراجعة بعد. افتح تقريراً من الدليل للبدء.')+'</p></section>'
+    else:
+        data=panel.build(ps);body+=f'<p>{len(data["panel"])} {tr("firm-year-scope rows","حالة شركة وسنة ونوع")}</p><p><a href="/research/panel.xlsx">{tr("Download Excel workbook","تنزيل ملف Excel")}</a> · <a href="/research/evidence.csv">{tr("Download evidence CSV","تنزيل CSV للأدلة")}</a></p></section>'
+        for r in data['panel'][:100]:
+            body+=f'<section><h2>{ESC(r["ticker"])} · {r["year"]} · {ESC(r["statement_type"])} · {ESC(r["currency"])}</h2>'+ratio_table(r,lang)+'</section>'
+    return shell(title,lang,body,'/catalog?lang='+lang)
+
+
+def export_panel(con,kind):
+    data=panel.build(packets(con))
+    if kind=='csv':return collection.csv_text(data['evidence'],list(data['evidence'][0]))
+    with tempfile.TemporaryDirectory(prefix='nilefin-panel-') as temp:
+        dest=Path(temp)/'panel.xlsx';panel.export(data,dest,'xlsx');return dest.read_bytes()
+
+
+def template():
+    """Literal canonical workbook for global facts. Not a disclosure mapper."""
+    try:from openpyxl import Workbook
+    except ImportError as exc:raise ValueError('Install the research extra for Excel support') from exc
+    from openpyxl.styles import Font,PatternFill
+    from openpyxl.utils import get_column_letter
+    from .globaldb import FIELDS as columns
+    wb=Workbook();ws=wb.active;ws.title='Financial Data';ws.append(list(columns))
+    for i,c in enumerate(ws[1],1):
+        c.fill=PatternFill('solid',fgColor='144A65');c.font=Font(bold=True,color='FFFFFF')
+        ws.column_dimensions[get_column_letter(i)].width=24
+        # Excel keeps strings for precise values and provenance.
+        for row in range(2,102):ws.cell(row,i).number_format='@'
+    ws.freeze_panes='A2';ws.auto_filter.ref=f'A1:{get_column_letter(len(columns))}101'
+    buffer=io.BytesIO();wb.save(buffer);return buffer.getvalue()

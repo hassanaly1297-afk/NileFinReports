@@ -5,7 +5,7 @@ import zipfile
 from .globaldb import FIELDS
 
 
-def rows(path, *, trusted=False):
+def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"value"})):
     if trusted is not True:
         raise ValueError('XLSX parsing requires --trusted-document; use CSV for untrusted input')
     p=Path(path)
@@ -38,17 +38,17 @@ def rows(path, *, trusted=False):
         if len(book.worksheets)!=1:
             raise ValueError('Use exactly one worksheet with canonical fact columns')
         sheet=book.worksheets[0]
-        if sheet.max_row is None or sheet.max_column is None or sheet.max_row>100001 or sheet.max_column!=len(FIELDS):
+        if sheet.max_row is None or sheet.max_column is None or sheet.max_row>100001 or sheet.max_column!=len(columns):
             raise ValueError('Expected canonical columns and at most 100,000 rows')
         # Ignore potentially misleading declared dimensions; verify actual row width and count.
         sheet.reset_dimensions()
         it=sheet.iter_rows()
         header=next(it,())
         cols=[c.value for c in header]
-        if len(cols)!=len(FIELDS) or set(cols)!=set(FIELDS):
+        if len(cols)!=len(columns) or set(cols)!=set(columns):
             raise ValueError('XLSX headers must match the canonical CSV schema')
         for i,cells in enumerate(it,2):
-            if i>100001 or len(cells)>len(FIELDS):
+            if i>100001 or len(cells)>len(columns):
                 raise ValueError('Workbook exceeds row or column limit')
             if not any(c.value is not None for c in cells): continue
             if any(c.data_type in ('f','e','b') for c in cells):
@@ -65,7 +65,7 @@ def rows(path, *, trusted=False):
                     if k not in ('start','end','filed'):raise ValueError(f'Unexpected date in row {i}')
                     v=v.isoformat()
                 elif not isinstance(v,str):
-                    if k!='value' or not isinstance(v,(int,float)):
+                    if k not in numeric_fields or not isinstance(v,(int,float)):
                         raise ValueError(f'Use text for provenance fields in row {i}')
                 result[k]=str(v)
             yield result

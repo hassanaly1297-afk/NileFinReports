@@ -36,3 +36,22 @@ user control of binary paths. Review again if any call site changes.
 
 The XML reader imports ParseError from defusedxml directly and rejects DTDs,
 external entities and malformed instances. No new Bandit exclusions were added.
+
+## RC16 workflow review
+
+The new report workflow uses the existing authorized-root/fingerprint checks,
+snapshots the unchanged input for explicit trusted parsing, and keeps
+candidate rows separate from manual attestations and dated global facts.
+Preview hands the selected PDF to the browser's built-in PDF reader in a new
+tab, not to an application HTML embed. Do not preview unknown documents
+unless appropriately isolated. The GUI launcher binds only loopback and does
+not scan automatically. The folder choice is saved locally, not uploaded.
+The added Tesseract language diagnostic executes only the discovered
+installed binary with a fixed --list-langs argument, filtered environment,
+a timeout and bounded result validation. Its B603 notice is expected; no
+suppression is applied. A trusted local binary is required. The new HTTP
+forms retain existing Host/origin/CSRF/framing checks and use 303 redirects
+with bounded in-memory result identifiers. The online discovery form
+requires consent and reuses the public-address and robots policy controls.
+This is not authenticated multi-user software, nor an independently audited
+desktop application.

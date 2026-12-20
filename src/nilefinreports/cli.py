@@ -13,7 +13,7 @@ def main(argv=None):
     p.add_argument('--db',default='reports.sqlite'); p.add_argument('--version',action='version',version=__version__)
     sub=p.add_subparsers(dest='command',required=True)
     sub.add_parser('init')
-    a=sub.add_parser('workspace'); a.add_argument('directory'); a.add_argument('--demo',action='store_true'); a.add_argument('--init-only',action='store_true'); a.add_argument('--port',type=int,default=8765)
+    a=sub.add_parser('workspace'); a.add_argument('directory'); a.add_argument('--demo',action='store_true'); a.add_argument('--init-only',action='store_true'); a.add_argument('--port',type=int,default=8765); a.add_argument('--local-root',help='Authorize an explicitly selected report folder')
     a=sub.add_parser('copy-db',help='Verified backup or restore into a new file'); a.add_argument('source'); a.add_argument('destination'); a.add_argument('--kind',choices=('registry','global','review'),required=True)
     for cmd in ('import-companies','import-reports','export-csv','inspect-pdf'):
         sub.add_parser(cmd).add_argument('path')
@@ -81,9 +81,14 @@ def main(argv=None):
     a=sub.add_parser('import-research-cases');a.add_argument('path')
     a=sub.add_parser('research-cases');a.add_argument('--output')
     a=sub.add_parser('research-panel');a.add_argument('path');a.add_argument('destination');a.add_argument('--format',choices=('csv','json','xlsx'),required=True)
+    a=sub.add_parser('batch-ratios');a.add_argument('path');a.add_argument('destination');a.add_argument('--trusted-document',action='store_true')
     args=p.parse_args(argv)
     try:
         cmd=args.command
+        if cmd=='batch-ratios':
+            from . import batch
+            count=batch.export(batch.from_file(args.path,args.trusted_document),args.destination)
+            print(json.dumps({'rows':count,'destination':args.destination}));return 0
         if cmd in ('scan-folder','local-documents','local-review','import-research-cases','research-cases'):
             from . import collection
             with core.database(args.db) as con:
@@ -105,7 +110,7 @@ def main(argv=None):
             from .workspace import prepare
             paths=prepare(args.directory,args.demo)
             if args.init_only: print(json.dumps(paths,ensure_ascii=False,indent=2))
-            else: serve(paths['registry'],args.port,paths['global'],paths['review'])
+            else: serve(paths['registry'],args.port,paths['global'],paths['review'],args.local_root)
             return 0
         if cmd=='copy-db':
             from .workspace import copy_verified

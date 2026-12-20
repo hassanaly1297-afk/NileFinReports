@@ -5,7 +5,11 @@ a reported value back to its filing, then decide what belongs in your dataset.
 
 [Source and installation](https://github.com/hassanaly1297-afk/NileFinReports) · [العربية](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/README_AR.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
 
-**Cite this release:** [Zenodo DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174) (v2.0.0rc15).
+**Previous archived release:** [Zenodo DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174) (v2.0.0rc15).
+
+## New researcher workflow
+
+[Report-to-panel guide (RC16)](WORKFLOW_RC16.md): select a folder, confirm report identity, extract candidates, review and export. The previous RC15 archive remains separately citable.
 
 ## Try the demo
 

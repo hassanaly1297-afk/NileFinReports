@@ -72,7 +72,7 @@ def run(wheel,out):
                 coverage=json.loads(request('/api/coverage?start=2025&end=2025'))
                 check('registry_add_review',any(x['ticker']=='NEW' and x['status']=='reviewed' for x in coverage))
                 page=request('/ratios',{'csrf':token,'assets':'100','liabilities':'60','equity':'40','revenue':'250','net_income':'25'})
-                check('ratio_in_ui','Calculated ratios' in page and '0.1' in page and 'balance_sheet_difference' in page)
+                check('ratio_in_ui','Calculated ratios' in page and '10.00%' in page and 'Balance sheet difference' in page and '0.00' in page and '<pre>' not in page)
                 check('global_search',len(json.loads(request('/api/global?entity=USERFIN'))['facts'])==1)
                 check('point_in_time',not json.loads(request('/api/global?entity=USERFIN&as_of=2024-01-01'))['facts'])
                 check('arabic_rtl','dir="rtl"' in request('/global?lang=ar&entity=USERFIN'))

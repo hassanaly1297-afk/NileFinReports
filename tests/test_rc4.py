@@ -141,7 +141,7 @@ def test_dashboard_full_review_cycle(tmp_path):
         assert any(r['status']=='not_applicable' for r in json.loads(get('/api/coverage?start=2025&end=2025')))
         post('restore',slot);assert any(r['status']=='missing' for r in json.loads(get('/api/coverage?start=2025&end=2025')))
         assert 'dir="rtl"' in get('/?lang=ar') and 'dir="ltr"' in get('/?lang=en')
-        assert '0.2' in post('ratios',dict(revenue='100',net_income='20'))
+        assert '20.00%' in post('ratios',dict(revenue='100',net_income='20'))
         assert json.loads(get('/api/inventory'))==[]
         for path,code in [('/missing',404),('/?lang=bad',400),('/?start=1900&end=2025',400)]:
             with pytest.raises(HTTPError) as e:get(path)

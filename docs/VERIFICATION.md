@@ -1,3 +1,33 @@
+# RC16 local candidate evidence
+
+Local Linux regression: 487 tests passed after correcting old raw-ratio
+rendering assertions to validate formatted percentage output instead.
+The report-to-panel test uses a generated synthetic native PDF, not a real
+company statement. It exercises index, identity, extraction, manual review,
+ratio display, Excel/CSV, stale-write rejection, port conflict and restart.
+An independent synthetic 850-case XLSX batch (85 issuers, five years, two
+scopes) exercised ratio calculations and XLSX transport. No private data
+entered the test fixtures. A separate scan of 500 distinct generated PDFs
+indexed all 500 and reported all 500 unchanged on repeat. The public-source
+HTTP workflow was tested with mocked candidate links, not live source retrieval. Coverage was measured on local RC16 source only:
+87.49% line / 76.39% branch (83.92% combined). See exact workflow
+runs for subsequent commit verification. The previously selected six cells
+on three private Arabic reports returned exactly the same candidate evidence
+as RC15: one exact candidate, five abstentions. No new representative test
+or improvement in OCR accuracy has been established.
+
+Bandit reported nine low-severity process-launch/import notices, zero medium or high; selected Ruff security rules passed. The pinned 17-package runtime dependency audit reported no known vulnerabilities. The new candidate itself is not published on PyPI.
+
+Wheel and source distribution were built and passed Twine; the installed
+wheel smoke reported 18/18 passing. Local Chromium is unavailable in the
+current environment, and the new Windows launcher was not tested on a
+physical Windows desktop. Review the GitHub Actions run for the candidate
+commit instead of claiming these tests passed locally. A signed Setup.exe,
+automatic OCR model installation, independent accounting verification and
+representative real-report extraction remain uncompleted.
+
+---
+
 # RC15 local verification
 
 Linux, Python 3.12: 481 passing tests; 84.94% combined line/branch

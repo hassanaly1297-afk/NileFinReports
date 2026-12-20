@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nilefinreports"
-version = "2.0.0rc15"
+version = "2.0.0rc16"
 description = "Local-first financial statement registry and research engine"
 authors = [{name = "Hassan Ali Mohammed Aboelill"}]
 keywords = ["financial statements", "accounting", "Egyptian Exchange", "OCR", "research", "financial analytics"]

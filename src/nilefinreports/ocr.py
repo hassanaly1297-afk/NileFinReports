@@ -11,12 +11,28 @@ import tempfile
 def executable():
     path = shutil.which('tesseract')
     if not path and os.name == 'nt':
-        default = Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'Tesseract-OCR' / 'tesseract.exe'
-        if default.is_file():
-            path = str(default)
+        # Common per-user and system locations, no PATH modification.
+        bases = [Path(os.environ[k]) for k in ('ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA') if os.environ.get(k)]
+        candidates = [base / 'Tesseract-OCR' / 'tesseract.exe' for base in bases]
+        if os.environ.get('LOCALAPPDATA'):
+            candidates.append(Path(os.environ['LOCALAPPDATA'])/'Programs'/'Tesseract-OCR'/'tesseract.exe')
+        path = next((str(p) for p in candidates if p.is_file()),None)
     if not path:
         raise ValueError('Install Tesseract OCR with eng and ara language data')
     return path
+
+
+def available_languages():
+    from .process_guard import child_environment
+    exe=executable()
+    try:
+        result=subprocess.run([exe,'--list-langs'],stdin=subprocess.DEVNULL,capture_output=True,
+                              env=child_environment(),timeout=10,check=False)
+    except (OSError,subprocess.TimeoutExpired) as exc:raise ValueError('Cannot inspect Tesseract language data') from exc
+    if result.returncode or len(result.stdout)>64000:raise ValueError('Cannot inspect Tesseract language data')
+    import re
+    return sorted({line.strip() for line in result.stdout.decode('utf-8','replace').splitlines()
+                   if re.fullmatch(r'[a-z][a-z0-9_]{1,20}',line.strip())})
 
 
 def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, hybrid=False):
@@ -32,10 +48,19 @@ def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, h
     if not path.is_file() or path.stat().st_size > 25_000_000:
         raise ValueError('Expected PDF file up to 25 MB')
     exe = executable()
+    langs=available_languages()
+    required=set(language.split('+'))
+    if not required <= set(langs):
+        raise ValueError('Missing Tesseract language data: '+', '.join(sorted(required-set(langs))))
+    python = sys.executable
+    # pythonw is appropriate for the launcher but console Python is needed by child workers.
+    if os.name=='nt' and Path(python).name.lower()=='pythonw.exe':
+        candidate=Path(python).with_name('python.exe')
+        if candidate.is_file():python=str(candidate)
     with tempfile.TemporaryDirectory(prefix='nilefin-ocr-') as directory:
         output = Path(directory) / 'result.json'
         try:
-            run = subprocess.run([sys.executable, '-m', 'nilefinreports.ocr', str(path), str(output), exe,
+            run = subprocess.run([python, '-m', 'nilefinreports.ocr', str(path), str(output), exe,
                                   str(max_pages), language, str(dpi), str(int(hybrid))], timeout=min(600, 40 + 55*max_pages),
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                  check=False, env=child_environment())

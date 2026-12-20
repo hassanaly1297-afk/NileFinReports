@@ -9,4 +9,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Frozen build failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Frozen executable smoke test failed' }
 & .\dist\NileFinReports\NileFinReports.exe --db "$env:TEMP\nilefin-frozen-$PID.sqlite" global-summary
 if ($LASTEXITCODE -ne 0) { throw 'Frozen DB smoke test failed' }
-Write-Host 'Portable folder built; Tesseract and language packs remain external. Not signed.'
+Copy-Item RUN_PORTABLE.vbs -Destination dist/NileFinReports/
+Write-Host 'Portable folder built; use RUN_PORTABLE.vbs. Tesseract and language packs remain external. Not signed.'

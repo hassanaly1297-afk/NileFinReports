@@ -1,30 +1,33 @@
 """Local-only browser interface, with an in-memory CSRF token."""
 import csv
+import http.client
 import html
 import io
 import json
 import secrets
 import sqlite3
+import threading
+from collections import OrderedDict
 from collections import Counter
 from pathlib import Path
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
-from . import core, registry
+from . import core, registry, research_ui, batch
 from .analysis import ratios
 
 ESC=lambda v: html.escape(str(v),quote=True)
-STYLE='''body{font:16px system-ui,sans-serif;background:#f3f6f8;color:#17324a;margin:0}header{background:#12394d;color:white;padding:24px}main{max-width:1180px;margin:auto;padding:20px}section{background:white;border:1px solid #dae4e9;border-radius:12px;padding:18px;margin:14px 0}h1,h2,h3{margin:.25em 0 .6em}small{color:#536879}label{display:block;font-weight:600;font-size:14px}input,select,button{font:inherit;padding:8px;border:1px solid #aabcc6;border-radius:6px;max-width:100%;box-sizing:border-box}button{background:#126b73;color:white;border:0;cursor:pointer}form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid #dbe3e8;padding:10px;text-align:start;vertical-align:top;overflow-wrap:anywhere}th{background:#edf4f5}a{color:#075b86} .metrics{display:flex;gap:12px;flex-wrap:wrap}.metric{flex:1;min-width:105px;background:#eff6f7;padding:14px;border-radius:8px}.metric strong{font-size:28px;display:block}.notice{background:#fff4d8;padding:12px;border-radius:8px}.scroll{overflow:auto;max-width:100%;overscroll-behavior-inline:contain}.scroll:focus{outline:3px solid #126b73;outline-offset:2px}.global-table{min-width:1460px;table-layout:fixed}.global-table th,.global-table td{box-sizing:border-box}.global-table th:nth-child(1){width:76px}.global-table th:nth-child(2){width:130px}.global-table th:nth-child(3),.global-table th:nth-child(4),.global-table th:nth-child(7){width:112px}.global-table th:nth-child(5){width:143px}.global-table th:nth-child(6){width:70px}.global-table th:nth-child(8){width:150px}.global-table th:nth-child(9){width:230px}.global-table th:nth-child(10){width:280px}.global-table td:nth-child(1),.global-table td:nth-child(6){white-space:nowrap}.global-table th{overflow-wrap:normal}@media(max-width:600px){header{padding:16px}main{padding:10px}section{padding:12px}form{gap:8px}input,select{max-width:100%}.metric{min-width:90px}}.global-table .value,.global-table .date{white-space:nowrap;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}.global-table .source,.global-table .locator{overflow-wrap:anywhere}details{margin:12px 0}summary{cursor:pointer}textarea{width:100%;min-height:100px}pre{white-space:pre-wrap;overflow-wrap:anywhere}'''
+STYLE='''body{font:16px system-ui,sans-serif;background:#f3f6f8;color:#17324a;margin:0}header{background:#12394d;color:white;padding:24px}main{max-width:1180px;margin:auto;padding:20px}section{background:white;border:1px solid #dae4e9;border-radius:12px;padding:18px;margin:14px 0}h1,h2,h3{margin:.25em 0 .6em}small{color:#536879}label{display:block;font-weight:600;font-size:14px}input,select,button{font:inherit;padding:8px;border:1px solid #aabcc6;border-radius:6px;max-width:100%;box-sizing:border-box}button{background:#126b73;color:white;border:0;cursor:pointer}form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid #dbe3e8;padding:10px;text-align:start;vertical-align:top;overflow-wrap:anywhere}th{background:#edf4f5}a{color:#075b86} .metrics{display:flex;gap:12px;flex-wrap:wrap}.metric{flex:1;min-width:105px;background:#eff6f7;padding:14px;border-radius:8px}.metric strong{font-size:28px;display:block}.notice{background:#fff4d8;padding:12px;border-radius:8px}.scroll{overflow:auto;max-width:100%;overscroll-behavior-inline:contain}.scroll:focus{outline:3px solid #126b73;outline-offset:2px}.global-table{min-width:1460px;table-layout:fixed}.global-table th,.global-table td{box-sizing:border-box}.global-table th:nth-child(1){width:76px}.global-table th:nth-child(2){width:130px}.global-table th:nth-child(3),.global-table th:nth-child(4),.global-table th:nth-child(7){width:112px}.global-table th:nth-child(5){width:143px}.global-table th:nth-child(6){width:70px}.global-table th:nth-child(8){width:150px}.global-table th:nth-child(9){width:230px}.global-table th:nth-child(10){width:280px}.global-table td:nth-child(1),.global-table td:nth-child(6){white-space:nowrap}.global-table th{overflow-wrap:normal}@media(max-width:600px){header{padding:16px}main{padding:10px}section{padding:12px}form{gap:8px}input,select{max-width:100%}.metric{min-width:90px}}.global-table .value,.global-table .date{white-space:nowrap;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}.global-table .source,.global-table .locator{overflow-wrap:anywhere}details{margin:12px 0}summary{cursor:pointer}textarea{width:100%;min-height:100px}pre{white-space:pre-wrap;overflow-wrap:anywhere}header nav a{color:white;margin-inline-end:12px}header nav{margin-top:12px;line-height:2}button:hover{background:#0c4f57}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #0a7988;outline-offset:3px}.number{font-variant-numeric:tabular-nums;direction:ltr;text-align:end}summary{padding:8px}'''
 
 def field(name,label,value='',kind='text',required=True):
-    return f'<label>{ESC(label)}<br><input name="{ESC(name)}" type="{kind}" value="{ESC(value)}" {"required" if required else ""}></label>'
+    return f'<label>{ESC(label)}<br><input name="{ESC(name)}" type="{kind}" autocomplete="off" value="{ESC(value)}" {"required" if required else ""}></label>'
 
 def select(name,label,options,selected=''):
     return f'<label>{ESC(label)}<br><select name="{ESC(name)}">'+''.join(f'<option value="{ESC(v)}" {"selected" if v==selected else ""}>{ESC(t)}</option>' for v,t in options)+'</select></label>'
 
 def form(action,token,body,label,lang='en'):
     language = '' if action == 'cells/decide' else f'<input type="hidden" name="lang" value="{ESC(lang)}">'
-    return f'<form method="post" action="/{action}"><input type="hidden" name="csrf" value="{ESC(token)}">{language}{body}<button>{ESC(label)}</button></form>'
+    return f'<form method="post" autocomplete="off" action="/{action}"><input type="hidden" name="csrf" value="{ESC(token)}">{language}{body}<button>{ESC(label)}</button></form>'
 
 def render(con,token,start=2021,end=2025,query='',kind='',status='',message='',lang='en',page_number=1):
     rows=core.coverage(con,start,end); counts=Counter(r['status'] for r in rows)
@@ -46,12 +49,12 @@ def render(con,token,start=2021,end=2025,query='',kind='',status='',message='',l
         items.append(f'<tr><td>{ESC(r["ticker"])}</td><td>{ESC(r["name_ar"])}<br><small>{ESC(r["name_en"])}</small></td><td>{r["year"]}</td><td>{ESC(r["statement_type"])}</td><td>{ESC(r["status"])}<br><small>{history}</small></td><td>{(ESC(r["exclusion_reason"] or "")+" "+links).strip() or "—"}</td></tr>')
     message_html=f'<p class="notice">{ESC(message)}</p>' if message else ''
     metrics=''.join(f'<div class="metric"><small>{s}</small><strong>{n}</strong></div>' for s,n in [('Expected slots',len(rows)-counts['not_applicable']),('Not applicable',counts['not_applicable']),('Reviewed',counts['reviewed']),('Candidates',counts['candidate']),('Missing',counts['missing'])])
-    ratio_fields=''.join(field(k,k.replace('_',' ').title(),required=False) for k in ('assets','prior_assets','liabilities','equity','prior_equity','current_assets','current_liabilities','revenue','net_income','operating_cash_flow'))
+    ratio_fields=''.join(field(k,k.replace('_',' ').title(),required=False) for k in research_ui.FIELDS)
     params={'start':start,'end':end,'q':query,'kind':kind,'status':status,'lang':lang}
     nav=' '.join(f'<a href="/?{ESC(urlencode({**params,"page":p}))}">{p}</a>' for p in range(1,max(1,(len(subset)+99)//100)+1))
     language_links=' · '.join(f'<a href="/?{ESC(urlencode({**params,"lang":l}))}">{label}</a>' for l,label in [('ar','العربية'),('en','English')])
     direction='rtl' if lang=='ar' else 'ltr'
-    return f'''<!doctype html><html lang="{lang}" dir="{direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NileFinReports</title><style>{STYLE}</style><header><h1>NileFinReports</h1>Financial statement research workspace · مساحة البحث المالي <nav>{language_links}</nav></header><main>{message_html}<section><h2>Coverage / التغطية</h2><div class="metrics">{metrics}</div><p><small>Both statement types are expected by default; documented exclusions are not counted as expected. Reviewed records contain a manual note, not independent verification.</small></p><form action="/" method="get"><input type="hidden" name="lang" value="{lang}">{filters}<button>Filter / تصفية</button></form><p><a href="/reports.csv">Download CSV</a> · <a href="/api/coverage?{urlencode({'start':start,'end':end})}">JSON API</a></p><div class="scroll" role="region" tabindex="0" aria-label="Financial report coverage"><table><thead><tr><th>Ticker</th><th>Company</th><th>Year</th><th>Type</th><th>Status</th><th>Evidence / links</th></tr></thead><tbody>{''.join(items)}</tbody></table></div><small>Page {page_number} / {max(1,(len(subset)+99)//100)} · {len(subset)} matching slots. {nav}</small></section><section><h2>Manage registry / إدارة السجل</h2><details open><summary>Add company</summary>{form('company',token,field('ticker','Ticker')+field('ar','Arabic name')+field('en','English name'),'Save company',lang)}</details><details><summary>Add candidate report</summary>{form('report',token,report_fields+field('source','Source'),'Save candidate',lang)}</details><details><summary>Manual review / المراجعة اليدوية</summary>{form('review',token,report_fields+select('status','Decision',[('reviewed','Reviewed'),('rejected','Rejected')])+field('note','Evidence note'),'Save review',lang)}</details><details><summary>Non-applicable statement / قوائم غير منطبقة</summary>{form('exclude',token,company+field('year','Year',2025,'number')+select('kind','Type',types)+field('reason','Documented reason'),'Exclude slot',lang)}{form('restore',token,company+field('year','Year',2025,'number')+select('kind','Type',types),'Restore slot',lang)}</details><p><a href="/api/review-history">Review history (JSON)</a></p></section><section><h2>Financial ratios / النسب المالية</h2><p>Use reviewed figures in the same currency and units. Leave unknown values blank.</p>{form('ratios',token,ratio_fields,'Calculate',lang)}</section><section><h2>More tools</h2><p>Use the CLI for live link collection, PDF candidate extraction, local Arabic/English OCR, opt-in AI triage, bulk CSV imports and HTML exports. See the included Arabic and English guides.</p></section></main></html>'''
+    return f'''<!doctype html><html lang="{lang}" dir="{direction}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NileFinReports</title><style>{STYLE}</style><header><h1>NileFinReports</h1>Financial statement research workspace · مساحة البحث المالي <nav>{language_links}</nav></header><main>{message_html}<section><h2>Coverage / التغطية</h2><div class="metrics">{metrics}</div><p><small>Both statement types are expected by default; documented exclusions are not counted as expected. Reviewed records contain a manual note, not independent verification.</small></p><form action="/" method="get"><input type="hidden" name="lang" value="{lang}">{filters}<button>Filter / تصفية</button></form><p><a href="/reports.csv">Download CSV</a> · <a href="/api/coverage?{urlencode({'start':start,'end':end})}">JSON API</a></p><div class="scroll" role="region" tabindex="0" aria-label="Financial report coverage"><table><thead><tr><th>Ticker</th><th>Company</th><th>Year</th><th>Type</th><th>Status</th><th>Evidence / links</th></tr></thead><tbody>{''.join(items)}</tbody></table></div><small>Page {page_number} / {max(1,(len(subset)+99)//100)} · {len(subset)} matching slots. {nav}</small></section><section><h2>Manage registry / إدارة السجل</h2><details open><summary>Add company</summary>{form('company',token,field('ticker','Ticker')+field('ar','Arabic name')+field('en','English name'),'Save company',lang)}</details><details><summary>Add candidate report</summary>{form('report',token,report_fields+field('source','Source'),'Save candidate',lang)}</details><details><summary>Manual review / المراجعة اليدوية</summary>{form('review',token,report_fields+select('status','Decision',[('reviewed','Reviewed'),('rejected','Rejected')])+field('note','Evidence note'),'Save review',lang)}</details><details><summary>Non-applicable statement / قوائم غير منطبقة</summary>{form('exclude',token,company+field('year','Year',2025,'number')+select('kind','Type',types)+field('reason','Documented reason'),'Exclude slot',lang)}{form('restore',token,company+field('year','Year',2025,'number')+select('kind','Type',types),'Restore slot',lang)}</details><p><a href="/history?lang={lang}">Review history / سجل المراجعات</a></p></section><section><h2>Financial ratios / النسب المالية</h2><p>Use reviewed figures in the same currency and units. Leave unknown values blank.</p>{form('ratios',token,ratio_fields,'Calculate',lang)}</section><section><h2>Research workflow / مسار البحث</h2><p><a href="/catalog?lang={lang}">Import and review reports / استيراد ومراجعة التقارير</a> · <a href="/research/panel?lang={lang}">Research panel / اللوحة البحثية</a> · <a href="/research/batch?lang={lang}">Batch ratios / النسب الجماعية</a> · <a href="/research/search?lang={lang}">Online sources / المصادر على الإنترنت</a> · <a href="/research/ocr?lang={lang}">OCR diagnostics / تشخيص اللغات</a></p><p>Index → confirm identity → extract candidates → review values → export. Only reviewed transcriptions enter the research panel.</p></section></main></html>'''
 
 def global_csv(rows):
     """Bounded result export, not an unfiltered database dump."""
@@ -101,23 +104,39 @@ def render_cells(rows,token,lang):
         fields=hidden('id',ident)+hidden('revision',r['revision'])+hidden('lang',lang)+select('decision',tr('Decision','القرار'),[('accepted',tr('Accept / correct','قبول / تصحيح')),('rejected',tr('Reject','رفض'))])
         fields+=field('value',tr('Reviewed value (signed decimal)','القيمة المراجعة (مع الإشارة والكسور)'),prior.get('value',''),required=False)+select('field',tr('Confirm field','تأكيد البند'),[(k,k) for k in LABELS],prior.get('field',c['field']))+field('period',tr('Fiscal year','السنة المالية'),prior.get('period',c['period']))+field('currency',tr('Currency','العملة'),prior.get('currency',ctx['currency']))+select('unit',tr('Unit','الوحدة'),[(k,k) for k in ('units','thousands','millions')],prior.get('unit',ctx['unit']))+field('reviewer',tr('Reviewer','المراجع'))+field('note',tr('Evidence / correction reason','الدليل / سبب التصحيح'))
         fields+=f'<label><input type="checkbox" name="confirmed" value="yes" required> {tr("I checked the original page and context","راجعت الصفحة الأصلية والسياق")}</label>'
-        evidence={k:c.get(k) for k in ('glyph_candidate','tesseract_candidate','tesseract_english_candidate','tesseract_grouped_candidate','agreement','abstention_reason','glyph_details')}
-        sections.append(f'<section><h2>{ESC(ctx["ticker"])} · {ESC(c["field"])} · {ESC(c["period"])}</h2><p>{tr("Status","الحالة")}: {ESC(r["status"])} · {tr("Page","الصفحة")} {r["page"]} · {ESC(ctx["statement_type"])}</p><small>SHA-256: {ESC(r["doc_hash"])} · {ESC(c["bbox"])} · {ESC(ctx["source"])}</small><p><img alt="{tr("Cell preview","معاينة الخلية")}" src="/cells/image?id={ident}&amp;kind=cell" style="max-width:100%;border:1px solid #aaa"></p><details><summary>{tr("Page preview (check original PDF separately)","معاينة الصفحة (راجع PDF الأصلي أيضًا)")}</summary><img alt="{tr("Page preview","معاينة الصفحة")}" src="/cells/image?id={ident}&amp;kind=page" style="max-width:100%"></details><details open><summary>{tr("OCR candidates (not approved)","اقتراحات OCR غير معتمدة")}</summary><pre>{ESC(json.dumps(evidence,ensure_ascii=False,indent=2))}</pre></details>{form("cells/decide",token,fields,tr("Save review","حفظ المراجعة"))}<details><summary>{tr("Correction history","سجل التصحيحات")}</summary><pre>{ESC(json.dumps(history,ensure_ascii=False,indent=2))}</pre></details></section>')
+        evidence={k:c.get(k) for k in ('glyph_candidate','tesseract_candidate','tesseract_english_candidate','tesseract_grouped_candidate','agreement','abstention_reason')}
+        evidence_table='<table><tbody>'+''.join('<tr><th>'+ESC(k.replace('_',' '))+'</th><td>'+ESC(v if v is not None else tr('Unavailable','غير متاح'))+'</td></tr>' for k,v in evidence.items())+'</tbody></table>'
+        history_table='<table><thead><tr><th>Revision</th><th>Decision</th><th>Value</th><th>Reviewer</th><th>Note</th><th>Date</th></tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+ESC(v)+'</td>' for v in (e['revision'],e['decision'],e['reviewed'].get('value','—'),e['reviewer'],e['note'],e['recorded_at']))+'</tr>' for e in history)+'</tbody></table>'
+        sections.append(f'<section><h2>{ESC(ctx["ticker"])} · {ESC(c["field"])} · {ESC(c["period"])}</h2><p>{tr("Status","الحالة")}: {ESC(r["status"])} · {tr("Page","الصفحة")} {r["page"]} · {ESC(ctx["statement_type"])}</p><small>SHA-256: {ESC(r["doc_hash"])} · {ESC(c["bbox"])} · {ESC(ctx["source"])}</small><p><img alt="{tr("Cell preview","معاينة الخلية")}" src="/cells/image?id={ident}&amp;kind=cell" style="max-width:100%;border:1px solid #aaa"></p><details><summary>{tr("Page preview (check original PDF separately)","معاينة الصفحة (راجع PDF الأصلي أيضًا)")}</summary><img alt="{tr("Page preview","معاينة الصفحة")}" src="/cells/image?id={ident}&amp;kind=page" style="max-width:100%"></details><details open><summary>{tr("OCR candidates (not approved)","اقتراحات OCR غير معتمدة")}</summary>{evidence_table}</details>{form("cells/decide",token,fields,tr("Save review","حفظ المراجعة"))}<details><summary>{tr("Correction history","سجل التصحيحات")}</summary>{history_table}</details></section>')
     return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cell review</title><style>{STYLE}</style><header><h1>{tr("Financial cell review","مراجعة الخلايا المالية")}</h1></header><main><p><a href="/?lang={lang}">{tr("Registry","السجل")}</a> · <a href="/cells?lang={"en" if ar else "ar"}">{"English" if ar else "العربية"}</a> · <a href="/cells/approved.json">{tr("Export reviewed JSON","تصدير المعتمد JSON")}</a></p><p class="notice">{tr("Manual attestations only. No automatic promotion into dated financial facts. Up to 100 cells displayed; import via cell-review-intake.","اعتماد بشري فقط، دون إضافة تلقائية للبيانات التاريخية. يعرض أول 100 خلية؛ الاستيراد عبر cell-review-intake.")}</p>{"".join(sections)}</main></html>'
 
 
 def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None):
     from . import collection, catalog_view
     root=collection.checked_root(local_root) if local_root is not None else None
+    # Keep post results in a small per-server cache. IDs, not financial values, go in URLs.
+    results=OrderedDict()
+    result_lock=threading.Lock()
+    scan_lock=threading.Lock()
+    def remember(value):
+        key=secrets.token_hex(16)
+        with result_lock:
+            results[key]=value
+            while len(results)>32:results.popitem(last=False)
+        return key
     class Handler(BaseHTTPRequestHandler):
         timeout = 15
         def log_message(self, fmt, *args): pass
-        def send(self,body,content='text/html; charset=utf-8',status=200,download=None):
+        def send(self,body,content='text/html; charset=utf-8',status=200,download=None,inline=None):
             if isinstance(body,str): body=body.encode('utf-8')
             self.send_response(status); self.send_header('Content-Type',content); self.send_header('Content-Length',str(len(body)))
             self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             if download: self.send_header('Content-Disposition',f'attachment; filename="{download}"')
+            elif inline: self.send_header('Content-Disposition',f'inline; filename="{inline}"')
             self.end_headers(); self.wfile.write(body)
+        def redirect(self,path):
+            self.send_response(303);self.send_header('Location',path)
+            self.send_header('Cache-Control','no-store');self.end_headers()
         def valid_host(self):
             hosts = self.headers.get_all('Host', [])
             return len(hosts) == 1 and hosts[0] in (f'127.0.0.1:{port}', f'localhost:{port}')
@@ -131,13 +150,73 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     with core.database(db) as con:
                         if u.path=='/catalog/pdf':
                             if root is None:return self.send('Local root not configured',status=403)
-                            return self.send(collection.fetch_local(con,get('id'),root),'application/pdf',download='financial-report.pdf')
+                            data=collection.fetch_local(con,get('id'),root)
+                            if get('view')=='inline':return self.send(data,'application/pdf',inline='financial-report.pdf')
+                            return self.send(data,'application/pdf',download='financial-report.pdf')
                         if u.path=='/catalog':
                             params['page']=params['page'] or '1'
-                            return self.send(catalog_view.render(con,token,lang,root,params,global_enabled=global_db is not None,review_enabled=review_db is not None))
+                            with result_lock: report=results.get(get('result'))
+                            message=report[1] if report and report[0]=='scan' else ''
+                            return self.send(catalog_view.render(con,token,lang,root,params,message,global_enabled=global_db is not None,review_enabled=review_db is not None))
                         cases,local=catalog_view.filtered(con,*(params[k] for k in ('q','year','kind','status','frequency')))
                         if u.path=='/catalog/cases.csv':return self.send(collection.csv_text(cases,collection.CASE_FIELDS+('name_ar','name_en')),'text/csv; charset=utf-8',download='research-cases.csv')
                         return self.send(collection.csv_text(local,('sha256','bytes','ticker','year','statement_type','frequency','status','relative_path','review_note')),'text/csv; charset=utf-8',download='local-index.csv')
+                if u.path.startswith('/research/') or u.path in ('/history','/ratios/result'):
+                    lang=get('lang','en')
+                    if lang not in ('ar','en'):raise ValueError('Invalid language')
+                    with core.database(db) as con:
+                        if u.path=='/research/report':
+                            if root is None:return self.send('Local root not configured',status=403)
+                            params=urlencode({k:get(k) for k in ('q','year','kind','status','frequency','page','lang')})
+                            return self.send(research_ui.render_document(con,get('id'),root,token,lang,params))
+                        if u.path=='/research/panel':return self.send(research_ui.render_panel(con,lang))
+                        if u.path=='/research/panel.xlsx':return self.send(research_ui.export_panel(con,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='research-panel.xlsx')
+                        if u.path=='/research/evidence.csv':return self.send(research_ui.export_panel(con,'csv'),'text/csv; charset=utf-8',download='research-evidence.csv')
+                        if u.path=='/research/ocr':
+                            from . import ocr
+                            try:
+                                langs=ocr.available_languages()
+                                missing=sorted({'eng','ara','fas'}-set(langs))
+                                msg='Installed languages / اللغات المتوفرة: '+(', '.join(langs) or '—')
+                                msg+=' · Missing recommended packs / الحزم الناقصة: '+(', '.join(missing) or 'None')
+                            except ValueError as exc:msg=str(exc)
+                            return self.send(research_ui.shell('OCR diagnostics / تشخيص OCR',lang,'<section><p>'+ESC(msg)+'</p><p>Text OCR and financial extraction are different capabilities. / قراءة النص ليست اعتماداً للقيم المالية.</p></section>'))
+                        if u.path=='/research/batch':
+                            ar=lang=='ar'
+                            body='<section><p>'+('نزّل القالب وأدخل القيم المالية المراجعة. انسخ العناوين والصفوف من Excel والصقها هنا. لا تدخل بيانات غير متوافقة.' if ar else 'Download the template, enter your reviewed figures, then copy the headers and rows from Excel and paste them here. Keep currency, units and periods consistent.')+'</p><p><a href="/research/batch-template.xlsx">Excel template / قالب Excel</a></p>'+form('research/batch',token,'<label>CSV / Excel TSV<textarea name="data" required></textarea></label><label><input type="checkbox" name="confirmed" value="yes" required> Reviewed inputs / بيانات مراجعة</label>','Calculate / حساب',lang)+'</section>'
+                            return self.send(research_ui.shell('النسب الجماعية' if ar else 'Batch ratios',lang,body))
+                        if u.path=='/research/batch-template.xlsx':return self.send(batch.workbook(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='financial-ratios-template.xlsx')
+                        if u.path in ('/research/batch-result','/research/batch-result.xlsx'):
+                            rid=get('result')
+                            with result_lock:item=results.get(rid)
+                            if not item or item[0]!='batch':return self.send('Result expired; calculate again',status=404)
+                            if u.path.endswith('.xlsx'):return self.send(batch.workbook(item[1]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='batch-ratios.xlsx')
+                            body=f'<section><p>{len(item[1])} cases / حالة</p><a href="/research/batch-result.xlsx?result={rid}">Download Excel / تنزيل Excel</a></section>'
+                            for row in item[1][:50]:
+                                body+=f'<section><h2>{ESC(row["ticker"])} · {row["year"]} · {ESC(row["statement_type"])} · {ESC(row["currency"])}</h2>'+research_ui.ratio_table(row,lang)+'</section>'
+                            return self.send(research_ui.shell('النسب الجماعية' if lang=='ar' else 'Batch ratios',lang,body))
+                        if u.path=='/research/search':
+                            ar=lang=='ar';body='<section><p>'+('ضع رابط صفحة الإفصاحات أو علاقات المستثمرين العامة. يتم الاتصال بالموقع بعد تأكيدك فقط. الناتج روابط مرشحة وليست تقارير مؤكدة.' if ar else 'Enter a public investor-relations or disclosure page. The site is contacted only after you confirm; results are candidate links, not authenticated reports.')+'</p>'+form('research/search',token,field('source','Public disclosure page / صفحة الإفصاحات','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> Contact this public site / الاتصال بالموقع</label>','Find links / البحث عن الروابط',lang)+'</section>'
+                            return self.send(research_ui.shell('البحث في المصادر' if ar else 'Online report sources',lang,body))
+                        if u.path=='/research/search-result':
+                            with result_lock:item=results.get(get('result'))
+                            if not item or item[0]!='search':return self.send('Result expired; search again',status=404)
+                            body='<section><p>Candidate links / روابط مرشحة</p><table><thead><tr><th>Label / العنوان</th><th>Link / الرابط</th></tr></thead><tbody>'
+                            for row in item[1]:
+                                body+='<tr><td>'+ESC(row['label'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">'+ESC(row['url'])+'</a></td></tr>'
+                            body+='</tbody></table></section>'
+                            return self.send(research_ui.shell('روابط مرشحة' if lang=='ar' else 'Candidate links',lang,body))
+                        if u.path=='/research/template.xlsx':return self.send(research_ui.template(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='financial-facts-template.xlsx')
+                        if u.path=='/ratios/result':
+                            with result_lock:item=results.get(get('result'))
+                            if not item or item[0]!='ratios':return self.send('Result expired; calculate again',status=404)
+                            return self.send(research_ui.shell('النسب المالية' if lang=='ar' else 'Calculated ratios',lang,'<section>'+research_ui.ratio_table(item[1],lang)+'</section>','/?lang='+lang))
+                        if u.path=='/history':
+                            cols=('ticker','year','statement_type','old_status','new_status','new_note','recorded_at')
+                            history=con.execute('SELECT * FROM review_history ORDER BY id DESC LIMIT 200')
+                            table='<section><table><thead><tr>'+''.join('<th>'+ESC(k.replace('_',' '))+'</th>' for k in cols)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+ESC(r[k])+'</td>' for k in cols)+'</tr>' for r in history)+'</tbody></table></section>'
+                            return self.send(research_ui.shell('سجل المراجعات' if lang=='ar' else 'Review history',lang,table))
+                    return self.send('Not found',status=404)
                 if u.path in ('/cells','/cells/image','/cells/approved.json'):
                     if review_db is None:return self.send('Review database not configured',status=404)
                     from . import reviewdb
@@ -190,7 +269,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                 if self.headers.get_content_type()!='application/x-www-form-urlencoded': raise ValueError('Invalid content type')
                 size=int(self.headers.get('Content-Length','0'))
                 if not 0<size<=64000: raise ValueError('Invalid form size')
-                q=parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True,max_num_fields=32); get=lambda k,d='':q.get(k,[d])[0]
+                q=parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True,max_num_fields=48); get=lambda k,d='':q.get(k,[d])[0]
                 if any(len(values) != 1 for values in q.values()):
                     raise ValueError('Repeated form field')
                 if not secrets.compare_digest(get('csrf').encode('utf-8'),token.encode('utf-8')): return self.send('Invalid token',status=403)
@@ -204,11 +283,50 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     self.send_response(303);self.send_header('Location','/cells?lang=ar' if lang == 'ar' else '/cells?lang=en');self.end_headers();return
                 lang=get('lang','en')
                 if lang not in ('ar','en'):raise ValueError('Invalid language')
+                if self.path=='/research/batch':
+                    if get('confirmed')!='yes':raise ValueError('Confirm reviewed inputs')
+                    rid=remember(('batch',batch.from_text(get('data'))))
+                    return self.redirect('/research/batch-result?'+urlencode({'result':rid,'lang':lang}))
+                if self.path=='/research/search':
+                    if get('confirmed')!='yes':raise ValueError('Confirm public site access')
+                    from .network import discover
+                    rows=discover(get('source'))
+                    if len(rows)>500:raise ValueError('Too many links; choose a more specific page')
+                    rid=remember(('search',rows))
+                    return self.redirect('/research/search-result?'+urlencode({'result':rid,'lang':lang}))
                 if self.path=='/catalog/scan':
                     if root is None:return self.send('Local root not configured',status=403)
+                    if not scan_lock.acquire(blocking=False):return self.send('A scan is already running; wait for completion',status=409)
+                    try:
+                        with core.database(db) as con:
+                            result=collection.scan(con,root,limit=2500)
+                    finally:scan_lock.release()
+                    counts=result['counts']
+                    labels={'new_documents':'New PDFs / ملفات جديدة','duplicate_content':'Duplicates / مكررة','unchanged':'Unchanged / دون تغيير','unresolved_identity':'Needs identity review / تحتاج مراجعة','skipped':'Skipped / متخطاة','new_locations':'New locations / مسارات جديدة','changed_location':'Changed / متغيرة','limit_reached':'Limit reached / تم بلوغ الحد'}
+                    message=' · '.join(f'{labels.get(k,k)}: {v}' for k,v in counts.items()) or 'No PDFs found / لا توجد ملفات PDF'
+                    if result['errors']:message+=' · '+'; '.join(f'{e["path"]}: {e["reason"]}' for e in result['errors'][:5])
+                    rid=remember(('scan',message))
+                    prior=parse_qs(get('return_query'),max_num_fields=10)
+                    params={k:prior.get(k,[''])[0] for k in ('q','year','kind','status','frequency','page')}
+                    return self.redirect('/catalog?'+urlencode({**params,'lang':lang,'result':rid}))
+                if self.path in ('/research/identity','/research/extract','/research/value'):
+                    if root is None:return self.send('Local root not configured',status=403)
+                    digest=get('id')
                     with core.database(db) as con:
-                        result=collection.scan(con,root,limit=2500)
-                        return self.send(catalog_view.render(con,token,lang,root,{},json.dumps(result['counts'],ensure_ascii=False),global_enabled=global_db is not None,review_enabled=review_db is not None))
+                        research_ui.document(con,digest)
+                        if self.path=='/research/identity':
+                            if get('confirmed')!='yes':raise ValueError('Confirm the original report')
+                            collection.fetch_local(con,digest,root)
+                            collection.decide(con,digest,get('ticker'),get('year'),get('kind'),get('frequency'),'reviewed',get('reviewer'),get('note'))
+                        elif self.path=='/research/extract':
+                            research_ui.extract(con,digest,root,get('mode'),get('confirmed')=='yes',get('language'),int(get('pages')))
+                        else:
+                            collection.fetch_local(con,digest,root)
+                            research_ui.save_value(con,digest,get('field'),get('value'),get('currency'),get('unit'),int(get('page')),get('reviewer'),get('note'),get('confirmed')=='yes',int(get('revision')))
+                    # Preserve only named catalog filters, never accept a redirect destination.
+                    prior=parse_qs(get('return_query'),max_num_fields=10)
+                    params={k:prior.get(k,[''])[0] for k in ('q','year','kind','status','frequency','page')}
+                    return self.redirect('/research/report?'+urlencode({**params,'id':digest,'lang':lang}))
                 with core.database(db) as con:
                     if self.path=='/company': core.add_company(con,get('ticker'),get('ar'),get('en'))
                     elif self.path=='/report': core.add_report(con,*(get(k) for k in ('ticker','year','kind','url','source')))
@@ -217,10 +335,10 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     elif self.path=='/restore': core.set_exclusion(con,get('ticker'),get('year'),get('kind'))
                     elif self.path=='/ratios':
                         result=ratios({k:v[0] for k,v in q.items() if k not in ('csrf','lang')})
-                        return self.send(f'<!doctype html><meta charset="utf-8"><style>{STYLE}</style><main><section><h1>Calculated ratios</h1><pre>{ESC(json.dumps(result,indent=2))}</pre><a href="/?lang={lang}">Back / رجوع</a></section></main>')
+                        return self.redirect('/ratios/result?'+urlencode({'lang':lang,'result':remember(('ratios',result))}))
                     else: return self.send('Not found',status=404)
-                self.send_response(303); self.send_header('Location','/?lang=ar' if lang == 'ar' else '/?lang=en'); self.end_headers()
-            except (ValueError,TypeError,OSError,sqlite3.Error,ArithmeticError) as e: return self.send(f'<!doctype html><meta charset="utf-8"><p>{ESC(e)}</p><a href="/">Back</a>',status=400)
+                self.redirect('/?lang='+lang)
+            except (ValueError,TypeError,OSError,sqlite3.Error,ArithmeticError,http.client.HTTPException) as e: return self.send(f'<!doctype html><meta charset="utf-8"><p>{ESC(e)}</p><a href="/">Back</a>',status=400)
     return Handler
 
 def serve(db,port=8765,global_db=None,review_db=None,local_root=None):

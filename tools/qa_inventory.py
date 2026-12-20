@@ -30,7 +30,7 @@ while i<len(components):
         seen.add(key); meta=d.metadata
         components.append({'type':'library','name':meta['Name'],'version':d.version,'purl':f'pkg:pypi/{key}@{d.version}',
             'licenses':[{'license':{'name':meta.get('License-Expression') or (meta.get('License') or 'UNKNOWN')[:200]}}]})
-(qa/'sbom.cdx.json').write_text(json.dumps({'bomFormat':'CycloneDX','specVersion':'1.5','version':1,'metadata':{'timestamp':datetime.now(timezone.utc).isoformat(),'component':{'type':'application','name':'nilefinreports','version':'2.0.0rc15'}},'components':components},indent=2),encoding='utf-8')
+(qa/'sbom.cdx.json').write_text(json.dumps({'bomFormat':'CycloneDX','specVersion':'1.5','version':1,'metadata':{'timestamp':datetime.now(timezone.utc).isoformat(),'component':{'type':'application','name':'nilefinreports','version':'2.0.0rc16'}},'components':components},indent=2),encoding='utf-8')
 findings=[]; files=[]
 for p in sorted((ROOT/'src').rglob('*.py')):
     src=p.read_text(encoding='utf-8');tree=ast.parse(src);files.append({'file':str(p.relative_to(ROOT)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
