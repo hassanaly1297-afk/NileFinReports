@@ -1,5 +1,20 @@
-# Local verification — 2.0.0rc13
+# Verified release candidate — 2.0.0rc13
 
-Run tools/release_gate.py from an extracted delivery; it checks payload hashes, public exclusion patterns, regression tests, package installation and private database integrity as applicable. Confirm the exact commit's GitHub Actions results separately. RC10 historical Linux tests/builds are not evidence of RC11. Cross-platform OCR values are candidates requiring source verification; exact digits on the Linux reference fixture are tested, not certified for other real documents or operating systems.
+The published prerelease [v2.0.0rc13](https://github.com/hassanaly1297-afk/NileFinReports/releases/tag/v2.0.0rc13) points to commit `39f2f50ad0d19c66826d5fcc57bc379776cecbb7`. This post-publication documentation records checks for that exact tag without moving it.
 
-RC13 makes the HTTPS minimum protocol explicit and restricts redirect headers to fixed language-specific literals. Verify the CodeQL outcome separately from Bandit and runtime dependency scans.
+| Check | Result |
+|---|---|
+| Local Linux / Python 3.12 | 438 tests passed; 84.57% branch-aware coverage |
+| Clean wheel install/workflow | 18/18 scenarios passed |
+| Package metadata | Wheel and sdist passed Twine checks |
+| [Cross-platform CI](https://github.com/hassanaly1297-afk/NileFinReports/actions/runs/50559166655) | 6/6 jobs, Ubuntu, Windows, macOS; Python 3.11 and 3.13 |
+| [Package CI](https://github.com/hassanaly1297-afk/NileFinReports/actions/runs/50559166609) | 3/3 jobs; wheel, Docker, browser |
+| [Security CI](https://github.com/hassanaly1297-afk/NileFinReports/actions/runs/50559166694) | 2/2 jobs; runtime and scanner |
+| Local pip-audit | 17 auditable packages, 0 known vulnerabilities; the unpublished NileFinReports package itself was not indexed |
+| Local Bandit and Ruff security subset | 0 medium/high Bandit findings, 9 low; selected Ruff rules passed |
+| [CodeQL](https://github.com/hassanaly1297-afk/NileFinReports/security/code-scanning) | 3 previous alerts closed after RC13 hardening, 0 open on main at review |
+| Public file audit | 166 content files matched their SHA-256 manifest; no selected credential/path patterns or disallowed private types found |
+
+The release assets' SHA-256 digests are on the release page and in its SHA256SUMS.txt. The source manifest is a separate file. These checks are not an independent security audit, proof of financial accuracy, or a stable-production guarantee. Native Windows installers and independent representative OCR validation remain unverified. OCR values require source review.
+
+Run tools/release_gate.py from an extracted source delivery with dev dependencies; the local gate checks payload hashes, exclusion patterns, regression tests, and sample round-trip integrity. Use tools/installed_smoke.py to separately test wheel installation. Confirm the exact commit's GitHub Actions results for any future candidate.

@@ -50,11 +50,11 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
-See [developer guide](docs/DEVELOPERS.md), [Arabic guide](docs/AR.md), [contribution guide](CONTRIBUTING.md), [roadmap](ROADMAP.md), and [release instructions](docs/PUBLISH.md). CI configurations are supplied but have not run on a remote runner. Linux local verification is documented in the delivered acceptance record; do not infer Windows/macOS/Docker support from configuration files. No public build, coverage or security badge is claimed.
+See [developer guide](docs/DEVELOPERS.md), [Arabic guide](docs/AR.md), [contribution guide](CONTRIBUTING.md), [roadmap](ROADMAP.md), and [release instructions](docs/PUBLISH.md). The [published v2.0.0rc13 prerelease](https://github.com/hassanaly1297-afk/NileFinReports/releases/tag/v2.0.0rc13) has 438 passing local tests and 84.57% branch-aware coverage. All 11 GitHub Actions jobs passed on the tagged commit, including Ubuntu, macOS and Windows (Python 3.11/3.13), package installation, Docker, browser and security checks. See [verification](docs/VERIFICATION.md) for exact run links and scope. Native Windows installer and wrapper execution remain unverified; no independent audit is claimed.
 
 ## Known limits
 
-The 1,000-company real-data target, representative 99% OCR accuracy, full taxonomy and iXBRL validation, PostgreSQL and full alternative database backend parity (DuckDB/Parquet read-only export is implemented), live generative AI, independent security audit, native Windows installer and multi-OS execution remain incomplete. Candidate data and derived totals require review. This software is not an accounting audit, investment recommendation or substitute for original filings.
+The 1,000-company real-data target, representative 99% OCR accuracy, full taxonomy and iXBRL validation, PostgreSQL and full alternative database backend parity (DuckDB/Parquet read-only export is implemented), live generative AI, independent security audit, native Windows installer and full end-to-end verification on each operating system remain incomplete. Candidate data and derived totals require review. This software is not an accounting audit, investment recommendation or substitute for original filings.
 
 ## License
 

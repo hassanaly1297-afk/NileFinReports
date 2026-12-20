@@ -28,7 +28,7 @@ nilefin copy-db backup.sqlite restored.sqlite --kind global
 
 استخدم أعمدة نموذج CSV في examples/global_seed_dated.csv. يمكن استيراد XLSX موثوق ذي ورقة واحدة وأعمدة مطابقة، بعد تثبيت `python -m pip install ".[research]"`، مع `--format xlsx --trusted-document`؛ لا تقبل الصيغ والملفات المضمنة. احفظ القيم كنص للحفاظ على دقة الكسور. تحقّق من المستند الأصلي قبل اعتماد أي رقم. النسخ والاستعادة إلى ملف جديد فقط، ولا تخلط بين السجل والقيم المالية وسجل مراجعة الخلايا.
 
-Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. لم تُختبر ملفات Windows على Windows فعلياً. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc13-py3-none-any.whl`.
+Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. اجتازت اختبارات Python على Windows وmacOS وLinux عبر GitHub Actions، ولكن لم تُختبر ملفات التثبيت والتشغيل الخاصة بـWindows بصورة مستقلة. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc13-py3-none-any.whl`.
 
 النسب المالية في الواجهة، والبحث والفرز والتصدير، وإدارة السجل متاحة محلياً؛ النماذج المالية المتقدمة وأدوات الاستيراد عبر CLI. استخراج PDF وOCR ومراجعة الخلايا تتطلب تبعيات إضافية ومراجعة بشرية. عزل المستندات غير الموثوقة مدعوم بشروط محددة على Linux فقط. OCR بدقة 99% والذكاء الاصطناعي التوليدي والمحركات البديلة والتحقق العلمي الشامل والبناء التنفيذي غير معتمدة. راجع README.md وdocs/USAGE.md وSECURITY.md. لا تعرّض الخادم المحلي للإنترنت.
 
@@ -50,3 +50,7 @@ nilefin --db data/EGX100_RESEARCH.sqlite dashboard --port 8765 --local-root "D:\
 لمراجعة آلية حماية لوحة التحكم المحلية وإدارة مفاتيح API، راجع [دليل المصادقة والاعتماد](docs/AUTHENTICATION.md).
 
 يعرض وضع OCR للملفات الموثوقة حدود الموارد التي طبّقها النظام فعلياً؛ قد لا يدعم macOS بعضها، ولا تتوفر حدود POSIX على Windows. لا تستخدم هذا الوضع للملفات غير الموثوقة. يبقى وضع Linux المقيّد منفصلاً.
+
+## نتائج إصدار النشر
+
+الإصدار [v2.0.0rc13](https://github.com/hassanaly1297-afk/NileFinReports/releases/tag/v2.0.0rc13) منشور كمرشح إصدار. نجح 438 اختبارًا محليًا بتغطية 84.57%، و11 مهمة CI، و18 سيناريو لتثبيت الحزمة وتشغيلها. أُغلقت التنبيهات الثلاثة السابقة في CodeQL؛ لم تُرصد ثغرات معروفة في 17 حزمة قابلة للفحص وقت الاختبار. لا تعني الفحوص اعتمادًا أمنيًا أو محاسبيًا مستقلًا. راجع [النتائج وروابط التشغيل](docs/VERIFICATION.md).
