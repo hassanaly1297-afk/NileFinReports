@@ -1,8 +1,18 @@
+<img src="docs/images/nilefin.svg" width="64" alt="NileFinReports">
+
 # NileFinReports
 
-**Local-first financial statement research, evidence and analysis.**
+Organize standalone and consolidated statements, trace financial figures to
+source pages and build a reviewable dataset for accounting research. The
+Egyptian catalog works with your own PDFs. A separate public SEC sample
+lets you explore the software before adding private documents.
 
-Version `2.0.0rc13` is a **prerelease**, not a stable or independently audited product. This repository is intended for researchers, accountants and developers who need traceable financial figures, reproducible financial analysis and explicit separation of descriptive and point-in-time data. No hosted service or paid AI subscription is required for the core.
+[Quick start](#quick-start-no-private-data-required) · [Arabic guide](README_AR.md) · [Workflow and FAQ](docs/index.md) · [Benchmark](docs/BENCHMARK.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
+
+**2.0.0rc14 · Research preview**  
+In a four-report Arabic pilot, the tool suggested the right reporting scope
+three times and abstained once. It recovered none of eight checked total-assets
+cells exactly. Review every figure against its source before analysis.
 
 ## What works
 
@@ -29,7 +39,7 @@ Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. 
 
 Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
 
-For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc13-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
+For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc14-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 
 ```sh
 nilefin --db my-research/global.sqlite global-import my-facts.csv --format csv
@@ -50,7 +60,7 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
-See [developer guide](docs/DEVELOPERS.md), [Arabic guide](docs/AR.md), [contribution guide](CONTRIBUTING.md), [roadmap](ROADMAP.md), and [release instructions](docs/PUBLISH.md). The [published v2.0.0rc13 prerelease](https://github.com/hassanaly1297-afk/NileFinReports/releases/tag/v2.0.0rc13) has 438 passing local tests and 84.57% branch-aware coverage. All 11 GitHub Actions jobs passed on the tagged commit, including Ubuntu, macOS and Windows (Python 3.11/3.13), package installation, Docker, browser and security checks. See [verification](docs/VERIFICATION.md) for exact run links and scope. Native Windows installer and wrapper execution remain unverified; no independent audit is claimed.
+See [developer guide](docs/DEVELOPERS.md), [Arabic guide](docs/AR.md), [contribution guide](CONTRIBUTING.md), [roadmap](ROADMAP.md), and [release instructions](docs/PUBLISH.md). See [the CI runs](https://github.com/hassanaly1297-afk/NileFinReports/actions) for the current branch and [verification](docs/VERIFICATION.md) for version-specific results.
 
 ## Known limits
 

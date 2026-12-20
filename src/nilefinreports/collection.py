@@ -74,20 +74,20 @@ def classify(relative,companies,text=''):
     elif not company_hits and len(content_hits)==1:
         company_hits=content_hits
     years=[int(x) for x in re.findall(r'\b(?:19|20)\d{2}\b',n)]
-    folders=[int(x) for x in relative.parts[:-1] if re.fullmatch(r'(?:19|20)\d{2}',x)]
+    folders=[int(normalize(x)) for x in relative.parts[:-1] if re.fullmatch(r'(?:19|20)\d{2}',normalize(x))]
     years=set(years+folders)
     types=[]
-    for kind,aliases in [('standalone',('standalone','separate','مستقله','المستقله','فرديه')),('consolidated',('consolidated','مجمعه','المجمعه','موحده'))]:
+    for kind,aliases in [('standalone',('standalone','separate','مستقله','المستقله','فرديه')),('consolidated',('consolidated','مجمعه','المجمعه','موحده','الموحده'))]:
         if any(' '+a+' ' in ' '+p+' ' for a in aliases):types.append(kind)
     # Title wording only supports the suggestion, never certifies it.
     content_types=[]
     for kind,aliases in [('standalone',('separate financial statements','standalone financial statements','القوائم الماليه المستقله')),('consolidated',('consolidated financial statements','القوائم الماليه المجمعه','القوائم الماليه الموحده'))]:
-        if any(a in t[:10000] for a in aliases):content_types.append(kind)
-    if len(types)==1 and content_types and types[0] not in content_types:types=[]
+        if any(' '+a+' ' in ' '+t[:10000]+' ' for a in aliases):content_types.append(kind)
+    if len(content_types)>1 or (len(types)==1 and content_types and types[0] not in content_types):types=[]
     elif not types and len(content_types)==1:types=content_types
     # Annual cannot be inferred just because a filename contains a year; use
     # annual hierarchy/explicit wording and length-of-year confirmation at review.
-    quarterly=bool(re.search(r'\b(q[1-4]|quarterly|quarter|interim|ربع|ربعيه)\b',p))
+    quarterly=bool(re.search(r'\b(q[1-4]|quarterly|quarter|interim|ربع|ربعيه|الربع|الربعيه|مرحليه|المرحليه)\b',p))
     annual=bool(re.search(r'\b(annual|سنويه|السنويه|السنه)\b',p)) or bool(folders and types and not quarterly)
     frequency='quarterly' if quarterly and not annual else 'annual_candidate' if annual and not quarterly else 'unknown'
     return {'ticker':company_hits[0] if len(company_hits)==1 else '',

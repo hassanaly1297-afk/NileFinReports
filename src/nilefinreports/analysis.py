@@ -2,7 +2,7 @@
 import re
 import unicodedata
 import json
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from .core import inspect_pdf
 
@@ -36,11 +36,14 @@ def label_normalize(text):
     return normalize(text).replace('ى','ي').replace('ة','ه')
 
 
+_ORDERED_LABELS = tuple(sorted(((label_normalize(a),f) for f,aa in LABELS.items() for a in aa),key=lambda x:-len(x[0])))
+
+
 def matching_label(text, *, allow_ambiguous=False):
     """Match the most specific label and never conflate subtotals with totals."""
     line=label_normalize(text)
     if any(t in line for t in ('before income tax','before tax','قبل الضريب','قبل الضرائب','before taxes')): return None
-    for alias,field in sorted(((label_normalize(a),f) for f,aa in LABELS.items() for a in aa),key=lambda x:-len(x[0])):
+    for alias,field in _ORDERED_LABELS:
         if not line.startswith(alias) or (len(line)>len(alias) and line[len(alias)].isalnum()): continue
         suffix=line[len(alias):].lstrip(' :–-')
         if field in ('assets','liabilities','equity','current_assets','current_liabilities'):
@@ -89,6 +92,13 @@ def extract_pdf(path, max_pages=100, *, trusted=False):
     return {**info,'total_pages':len(reader.pages),'pages_processed':len(texts),'pages_without_text':[i+1 for i,t in enumerate(texts) if not t.strip()], 'candidates':candidates(texts),'warning':'Review source page, year, currency, units, signs and note references. No automatic numeric selection or OCR.'}
 
 def ratios(values):
+    """Keep reconciliation exact across the supported decimal exponent range."""
+    with localcontext() as context:
+        context.prec = 320
+        return _ratios(values)
+
+
+def _ratios(values):
     fields=set(LABELS)|{'prior_assets','prior_equity'}
     if not isinstance(values,dict) or set(values)-fields: raise ValueError('Unknown fields in ratio input')
     numbers={}
@@ -100,7 +110,11 @@ def ratios(values):
         if abs(n.adjusted())>100 or len(n.as_tuple().digits)>100: raise ValueError(f'Number outside supported precision: {k}')
         numbers[k]=n
     def div(a,b):
-        return str(a/b) if a is not None and b is not None and b!=0 else None
+        if a is None or b is None or b == 0:
+            return None
+        with localcontext() as context:
+            context.prec = 28
+            return str(a/b)
     def avg(a,b):
         return (numbers[a]+numbers[b])/2 if a in numbers and b in numbers else None
     g=numbers.get

@@ -19,7 +19,7 @@ def read_instance(path,*,entity_id,name,source,accession,filed='',ticker='',coun
     if not all((entity_id,name,source,accession)): raise ValueError('Provide entity ID, name, source and accession')
     if Path(path).stat().st_size>25_000_000: raise ValueError('XML exceeds 25 MB')
     try:
-        from defusedxml.ElementTree import iterparse
+        from defusedxml.ElementTree import iterparse, ParseError
         from defusedxml.common import DefusedXmlException
     except ImportError as exc: raise ValueError('Install .[structured] for safe XML') from exc
     try:
@@ -40,7 +40,7 @@ def read_instance(path,*,entity_id,name,source,accession,filed='',ticker='',coun
                         measure_units[node]=local if ns in ('http://www.xbrl.org/2003/iso4217','http://www.xbrl.org/2003/instance') else '{'+ns+'}'+local
                 namespaces.pop()
         root=stream.root
-    except (DefusedXmlException, __import__('xml.etree.ElementTree',fromlist=['ParseError']).ParseError) as exc: raise ValueError('Unsafe or invalid XBRL XML') from exc
+    except (DefusedXmlException, ParseError) as exc: raise ValueError('Unsafe or invalid XBRL XML') from exc
     if root.tag!=X+'xbrl': raise ValueError('Expected XBRL instance, not inline HTML')
     contexts={}; units={}; ids=set()
     for node in root.findall(X+'context')+root.findall(X+'unit'):

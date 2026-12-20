@@ -118,7 +118,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             if download: self.send_header('Content-Disposition',f'attachment; filename="{download}"')
             self.end_headers(); self.wfile.write(body)
-        def valid_host(self): return self.headers.get('Host') in (f'127.0.0.1:{port}',f'localhost:{port}')
+        def valid_host(self):
+            hosts = self.headers.get_all('Host', [])
+            return len(hosts) == 1 and hosts[0] in (f'127.0.0.1:{port}', f'localhost:{port}')
         def do_GET(self):
             if not self.valid_host(): return self.send('Invalid host',status=403)
             try:
@@ -179,12 +181,18 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
         def do_POST(self):
             if not self.valid_host(): return self.send('Invalid host',status=403)
             try:
+                if len(self.headers.get_all('Origin', [])) > 1:
+                    return self.send('Ambiguous origin', status=403)
+                if self.headers.get_all('Transfer-Encoding') or len(self.headers.get_all('Content-Length', [])) != 1:
+                    return self.send('Invalid body framing', status=400)
                 origin=self.headers.get('Origin')
                 if origin and origin not in (f'http://127.0.0.1:{port}',f'http://localhost:{port}'): return self.send('Invalid origin',status=403)
                 if self.headers.get_content_type()!='application/x-www-form-urlencoded': raise ValueError('Invalid content type')
                 size=int(self.headers.get('Content-Length','0'))
                 if not 0<size<=64000: raise ValueError('Invalid form size')
                 q=parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True,max_num_fields=32); get=lambda k,d='':q.get(k,[d])[0]
+                if any(len(values) != 1 for values in q.values()):
+                    raise ValueError('Repeated form field')
                 if not secrets.compare_digest(get('csrf').encode('utf-8'),token.encode('utf-8')): return self.send('Invalid token',status=403)
                 if self.path=='/cells/decide':
                     if review_db is None:return self.send('Review database not configured',status=404)

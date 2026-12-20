@@ -10,7 +10,9 @@ from urllib.robotparser import RobotFileParser
 from html.parser import HTMLParser
 from .core import report_url
 
-AGENT = 'NileFinReports/2.0rc1 (research link collector)'
+from . import __version__
+
+AGENT = f'NileFinReports/{__version__} (research link collector)'
 
 def safe_address(value):
     addr = ipaddress.ip_address(value)

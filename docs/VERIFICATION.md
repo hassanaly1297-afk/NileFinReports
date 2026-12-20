@@ -1,3 +1,11 @@
+# RC14 local verification
+
+Linux, Python 3.12: 455 passing tests, 84.71% branch-aware coverage.
+Bandit recorded eight low and zero medium or high findings. See SECURITY.md
+for the subprocess review and [the pilot](BENCHMARK.md) for observed limitations.
+Use [Actions](https://github.com/hassanaly1297-afk/NileFinReports/actions)
+for remote outcomes by commit.
+
 # Verified release candidate — 2.0.0rc13
 
 The published prerelease [v2.0.0rc13](https://github.com/hassanaly1297-afk/NileFinReports/releases/tag/v2.0.0rc13) points to commit `39f2f50ad0d19c66826d5fcc57bc379776cecbb7`. This post-publication documentation records checks for that exact tag without moving it.

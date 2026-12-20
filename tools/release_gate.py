@@ -15,7 +15,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-MIN_TESTS=438  # Preserve the engineering checkpoint baseline and new regression cases.
+MIN_TESTS=455  # Preserve the engineering checkpoint baseline and new regression cases.
 REQUIRED=('README.md','README_AR.md','INSTALL_WINDOWS.bat','RUN_WINDOWS.bat','INSTALL_LINUX.sh','RUN_LINUX.sh','LICENSE','CONTRIBUTING.md','SECURITY.md','CODE_OF_CONDUCT.md','CHANGELOG.md','ROADMAP.md','CITATION.cff','THIRD_PARTY_NOTICES.md','pyproject.toml','docs/AR.md','docs/USAGE.md','docs/DEVELOPERS.md','docs/PUBLISH.md','docs/RELEASE_NOTES.md','docs/HUMAN_REVIEW.md','docs/EXTERNAL_COMPLETION.md','.github/workflows/tests.yml','.github/workflows/security.yml','.github/workflows/package.yml','Dockerfile')
 SECRETS=re.compile(r'(?:sk-(?:proj-)?[A-Za-z0-9_-]{25,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)')
 PRIVATE=re.compile(r'(?:/mnt/data/|[A-Za-z]:\\Users\\|/home/[^/\s]+/Documents/)')

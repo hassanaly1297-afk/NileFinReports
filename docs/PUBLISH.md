@@ -1,41 +1,12 @@
-# Publish the candidate safely
+# Release procedure
 
-Start from the reviewed **public** ZIP. Never publish the private bundle, original
-reports, external credentials, databases, caches, historical QA, or private logs.
-The software has an MIT license; external data and dependencies retain their own
-terms. The owner is responsible for reviewing their right to distribute.
-
-For a first repository, create an empty **private** repository on GitHub, extract
-the public ZIP, enter its NileFinReports directory, and run:
-
-```sh
-git init -b main
-git add -A
-git status --short
-git commit -m "NileFinReports 2.0.0rc13 research preview"
-git remote add origin https://github.com/YOUR_USERNAME/NileFinReports.git
-git push -u origin main
-```
-
-If a repository already exists, clone it, create a branch, copy reviewed public
-files into the clone (never overwrite .git), inspect git status/diff and submit a
-pull request. Do not force-push, delete history or copy the private tree.
-
-GitHub Actions are pinned to full commit SHAs resolved from their upstream
-release refs; this is not an independent source-review or remote CI result. In
-Actions, run cross-platform tests, package (wheel, Docker, browser), security,
-and the manual Windows build. Download and inspect results. Treat unresolved
-high/critical security findings and failed required checks as blockers.
-
-Check the full Git history, all branches/tags, releases, Actions artifacts and
-repository settings before making it public. Enable private vulnerability
-reporting, protect main, require passing checks, and enable 2FA. After owner
-approval, Settings > General > Danger Zone > Change repository visibility.
-
-Tag the accepted commit `v2.0.0rc13`, make a GitHub prerelease, attach the tested
-wheel/sdist and SHA-256. Attach a Windows portable artifact only after Windows
-runs succeed; no signed installer is claimed. Never label this Stable while
-the original acceptance matrix is not satisfied.
+Review the public source manifest, test installation, run the security and
+platform workflows and verify the exact commit before tagging it. Keep
+private material out of commits, artifacts, screenshots and issue attachments.
+Use a new candidate tag for changed code. Attach the checked wheel, sdist
+and SHA256SUMS.txt to GitHub Releases. Verify all three digests.
+For archival citation, connect the authorized GitHub account to Zenodo,
+enable this repository and check the deposited record before adding its DOI.
 
 ## PyPI (manual only)
 

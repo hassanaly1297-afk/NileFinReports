@@ -22,3 +22,17 @@ Linux restricted intake uses descriptor-relative directory traversal without fol
 
 ## RC13
 Explicit TLS 1.2 minimum, hostname and certificate validation, and fixed-literal redirect locations for English and Arabic. CodeQL is enabled alongside the existing security workflow. Check the exact release commit for the latest scan results. Neither static checks nor dependency audits constitute a penetration test.
+
+## Bandit review for RC14
+
+The four B404 import notices and four B603 process-launch notices remain
+visible. In cell_pdf.py and secure_pdf.py the fixed worker module runs with
+the current interpreter. ocr.py invokes the trusted worker with a validated
+language, resolution and page limit. recognition.py passes an argument list
+to the locally installed OCR executable with a filtered environment and
+timeout. None of these calls runs a shell. This design assumes a trustworthy
+interpreter, PATH, packages and Tesseract installation. Never give a remote
+user control of binary paths. Review again if any call site changes.
+
+The XML reader imports ParseError from defusedxml directly and rejects DTDs,
+external entities and malformed instances. No new Bandit exclusions were added.

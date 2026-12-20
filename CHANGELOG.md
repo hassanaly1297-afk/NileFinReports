@@ -1,3 +1,11 @@
+## 2.0.0rc14 — Accounting and document review
+
+Preserve small reconciliation differences at large magnitudes. Recognize
+Arabic year folders and interim labels, abstain on conflicting titles and
+reject ambiguous HTTP form submissions. Cache financial labels, filter the
+OCR process environment and add the Egyptian report pilot. See the benchmark
+before using extracted figures. This is a research prerelease.
+
 ## 2.0.0rc13 — explicit transport and redirect hardening
 
 Set an explicit TLS 1.2 minimum for pinned HTTPS connections while preserving certificate and hostname verification. Construct local redirect Location headers only from fixed literals, retaining the strict language allowlist. Add regression coverage for TLS policy, allowed redirects, and rejected invalid language. RC12 remains a historical prerelease; use RC13 after checks.

@@ -1,5 +1,9 @@
 name: Windows portable build (candidate)
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tools/windows_entry.py', 'BUILD_WINDOWS_EXE.ps1', '.github/workflows/windows-build.yml']
 permissions:
   contents: read
 jobs:

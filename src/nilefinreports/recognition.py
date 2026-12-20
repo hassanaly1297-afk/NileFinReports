@@ -20,8 +20,9 @@ def decimal_token(value):
 
 
 def read_tsv(binary, image, language):
+    from .process_guard import child_environment
     result=subprocess.run([binary,str(image),'stdout','-l',language,'--psm','6','-c','tessedit_create_tsv=1'],
-                          stdin=subprocess.DEVNULL,capture_output=True,timeout=25,check=False)
+                          stdin=subprocess.DEVNULL,capture_output=True,env=child_environment(),timeout=25,check=False)
     if result.returncode or len(result.stdout)>4_000_000:
         raise ValueError('Tesseract TSV failed or exceeded output limit')
     return parse_tsv(result.stdout)
