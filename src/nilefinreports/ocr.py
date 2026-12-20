@@ -43,18 +43,14 @@ def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, h
             raise ValueError('OCR timed out') from exc
         if run.returncode or not output.exists():
             raise ValueError('OCR failed: ' + run.stderr.decode('utf-8', 'replace')[-500:])
+        if output.stat().st_size>64*1024**2:
+            raise ValueError('OCR output exceeds 64 MiB limit')
         return json.loads(output.read_text(encoding='utf-8'))
 
 
 def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
-    if os.name == "posix":
-        import resource
-        from .process_guard import cap_resource
-        cap_resource(resource.RLIMIT_CORE, 0)
-        cap_resource(resource.RLIMIT_FSIZE, 64*1024**2)
-        cap_resource(resource.RLIMIT_AS, 2*1024**3)
-        cap_resource(resource.RLIMIT_CPU, 600)
-    from .process_guard import deny_network
+    from .process_guard import deny_network, ocr_resource_limits
+    resource_limits=ocr_resource_limits()
     network_denied=deny_network()
     import pypdfium2 as pdfium
     from .recognition import recognize
@@ -120,11 +116,13 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
                 page.close()
     finally:
         doc.close()
-    result = {**info, 'network_denied':network_denied, 'method': 'hybrid' if hybrid else 'tesseract_ocr', 'page_methods':methods, 'language': language, 'dpi': dpi, 'total_pages': total,
+    result = {**info, 'network_denied':network_denied, 'resource_limits':resource_limits, 'method': 'hybrid' if hybrid else 'tesseract_ocr', 'page_methods':methods, 'language': language, 'dpi': dpi, 'total_pages': total,
               'pages_processed': len(texts), 'truncated': len(texts) < total,
               'pages_without_text': [i+1 for i,t in enumerate(texts) if not t.strip()],
               'page_texts': texts, 'candidates': rows, 'warning': 'OCR can misread numbers and column order. Verify every candidate against the original page.'}
-    Path(output).write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+    encoded=json.dumps(result, ensure_ascii=False).encode('utf-8')
+    if len(encoded)>64*1024**2: raise ValueError('OCR output exceeds 64 MiB limit')
+    Path(output).write_bytes(encoded)
 
 
 if __name__ == '__main__':

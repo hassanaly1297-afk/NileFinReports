@@ -105,6 +105,7 @@ def test_real_scan_english(scanned):
     observed={row['field']:row['number_tokens'] for row in scanned['candidates'] if row['page']==1}
     assert observed=={'assets':['1,250','1,000'],'liabilities':['750'],'equity':['500'],'net_income':['120']}
     assert scanned['pages_processed']==2 and all(r['status']=='candidate' for r in scanned['candidates'])
+    assert scanned['resource_limits']['status'] in ('applied','partial','unavailable')
 
 def test_real_scan_arabic(scanned):
     # Recognition of Arabic labels, NOT proof of numeric accuracy.

@@ -1,3 +1,8 @@
+## 2.0.0rc12 — macOS OCR compatibility candidate
+
+- Report actual OS resource-cap support for explicitly trusted OCR; retain strict Linux failures, never silently claim unsupported limits, and enforce bounded JSON output.
+- RC11 local and remote security/build checks passed; macOS still rejected a resource cap. RC12 adds regression coverage and explicit fallback for Darwin only.
+
 ## 2.0.0rc11 — cross-platform and security review candidate
 
 - Tighten OCR resource caps without raising inherited limits.

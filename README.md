@@ -2,7 +2,7 @@
 
 **Local-first financial statement research, evidence and analysis.**
 
-Version `2.0.0rc11` is a **prerelease**, not a stable or independently audited product. This repository is intended for researchers, accountants and developers who need traceable financial figures, reproducible financial analysis and explicit separation of descriptive and point-in-time data. No hosted service or paid AI subscription is required for the core.
+Version `2.0.0rc12` is a **prerelease**, not a stable or independently audited product. This repository is intended for researchers, accountants and developers who need traceable financial figures, reproducible financial analysis and explicit separation of descriptive and point-in-time data. No hosted service or paid AI subscription is required for the core.
 
 ## What works
 
@@ -29,7 +29,7 @@ Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. 
 
 Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
 
-For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc11-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
+For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc12-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument); Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 
 ```sh
 nilefin --db my-research/global.sqlite global-import my-facts.csv --format csv
@@ -85,3 +85,5 @@ nilefin research-panel reviewed-packets.json panel.xlsx --format xlsx
 ```
 
 Open http://127.0.0.1:8765/catalog?lang=en. Search by ticker/name, year and statement type; select a local PDF or source link and export filtered registers. A filename, hash match or OCR candidate is **not** an authenticity decision. Work with a private database copy. No cloud transfer; default scan checks file headers and content hashes without parsing; restricted Linux OCR remains optional. See [research workflow](docs/RESEARCH_CATALOG.md) for schemas and limits.
+
+Trusted OCR reports actual OS resource-limit support; macOS may report unavailable caps and Windows has no POSIX resource limits. Do not process untrusted PDFs with this mode. The restricted Linux workflow remains separate.

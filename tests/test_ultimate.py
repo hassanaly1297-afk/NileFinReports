@@ -54,3 +54,36 @@ def test_ocr_numeric_disagreement_remains_review_candidate():
     assert row['status']=='candidate' and row['number_tokens']==['5000']
     assert row['primary_evidence'][0]['value']=='500'
     assert row['alternate_evidence'][0]['value']=='5000'
+
+def test_mac_rejected_limit_reported_without_relaxing_other_caps(monkeypatch):
+    import sys
+    import types
+    import os
+    from nilefinreports.process_guard import ocr_resource_limits
+    applied=[]
+    def setrlimit(kind,values):
+        if kind==3: raise ValueError('current limit exceeds maximum limit')
+        applied.append((kind,values))
+    fake=types.SimpleNamespace(RLIM_INFINITY=-1,RLIMIT_CORE=1,RLIMIT_FSIZE=2,
+        RLIMIT_AS=3,RLIMIT_CPU=4,getrlimit=lambda kind:(-1,-1),setrlimit=setrlimit)
+    monkeypatch.setitem(sys.modules,'resource',fake)
+    monkeypatch.setattr(sys,'platform','darwin')
+    monkeypatch.setattr(os,'name','posix')
+    limits=ocr_resource_limits()
+    assert limits['status']=='partial' and limits['unavailable']==['address_space']
+    assert limits['applied']=={'core':0,'file_size':64*1024**2,'cpu_seconds':600}
+    assert len(applied)==3
+
+
+def test_linux_rejected_limit_fails_closed(monkeypatch):
+    import sys
+    import types
+    import os
+    from nilefinreports.process_guard import ocr_resource_limits
+    def refuse(*args): raise ValueError('refused')
+    fake=types.SimpleNamespace(RLIM_INFINITY=-1,RLIMIT_CORE=1,RLIMIT_FSIZE=2,
+        RLIMIT_AS=3,RLIMIT_CPU=4,getrlimit=lambda kind:(-1,-1),setrlimit=refuse)
+    monkeypatch.setitem(sys.modules,'resource',fake)
+    monkeypatch.setattr(sys,'platform','linux')
+    monkeypatch.setattr(os,'name','posix')
+    with pytest.raises(ValueError,match='refused'): ocr_resource_limits()
