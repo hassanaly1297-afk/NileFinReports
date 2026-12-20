@@ -1,8 +1,7 @@
 # Report-to-panel workflow / مسار التقرير إلى قاعدة بحثية
 
 RC16 is a research preview, not a stable product. The public source includes
-no private Egyptian reports. The original RC15 archive DOI identifies RC15
-only. Read the [security policy](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/SECURITY.md)
+no private Egyptian reports. The RC16 source distribution is archived at [DOI 10.5281/zenodo.25457650](https://doi.org/10.5281/zenodo.25457650); the original RC15 archive remains separately citable. Read the [security policy](https://github.com/hassanaly1297-afk/NileFinReports/blob/main/SECURITY.md)
 and [benchmark](BENCHMARK.md) before relying on extracted values.
 
 ## Start, stop and recover

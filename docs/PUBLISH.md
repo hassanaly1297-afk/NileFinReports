@@ -5,7 +5,7 @@ platform workflows and verify the exact commit before tagging it. Keep
 private material out of commits, artifacts, screenshots and issue attachments.
 Use a new candidate tag for changed code. Attach the checked wheel, sdist
 and SHA256SUMS.txt to GitHub Releases. Verify all three digests.
-The RC15 public source distribution is archived on Zenodo under MIT:
+The RC16 public source distribution is archived on Zenodo under MIT: [version DOI 10.5281/zenodo.25457650](https://doi.org/10.5281/zenodo.25457650). The previous RC15 archive remains available:
 [version DOI 10.5281/zenodo.25454174](https://doi.org/10.5281/zenodo.25454174),
 [concept DOI 10.5281/zenodo.25454173](https://doi.org/10.5281/zenodo.25454173).
 For future releases, archive only the verified public distribution as a new
