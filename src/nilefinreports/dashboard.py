@@ -193,7 +193,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     if lang not in ('ar','en'):raise ValueError('Invalid language')
                     with reviewdb.database(review_db) as rcon:
                         reviewdb.decide(rcon,get('id'),int(get('revision')),get('decision'),get('reviewer'),get('note'),value=get('value'),field=get('field'),period=get('period'),currency=get('currency'),unit=get('unit'),confirmed=get('confirmed')=='yes')
-                    self.send_response(303);self.send_header('Location','/cells?lang='+lang);self.end_headers();return
+                    self.send_response(303);self.send_header('Location','/cells?lang=ar' if lang == 'ar' else '/cells?lang=en');self.end_headers();return
                 lang=get('lang','en')
                 if lang not in ('ar','en'):raise ValueError('Invalid language')
                 if self.path=='/catalog/scan':
@@ -211,7 +211,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         result=ratios({k:v[0] for k,v in q.items() if k not in ('csrf','lang')})
                         return self.send(f'<!doctype html><meta charset="utf-8"><style>{STYLE}</style><main><section><h1>Calculated ratios</h1><pre>{ESC(json.dumps(result,indent=2))}</pre><a href="/?lang={lang}">Back / رجوع</a></section></main>')
                     else: return self.send('Not found',status=404)
-                self.send_response(303); self.send_header('Location','/?lang='+lang); self.end_headers()
+                self.send_response(303); self.send_header('Location','/?lang=ar' if lang == 'ar' else '/?lang=en'); self.end_headers()
             except (ValueError,TypeError,OSError,sqlite3.Error,ArithmeticError) as e: return self.send(f'<!doctype html><meta charset="utf-8"><p>{ESC(e)}</p><a href="/">Back</a>',status=400)
     return Handler
 

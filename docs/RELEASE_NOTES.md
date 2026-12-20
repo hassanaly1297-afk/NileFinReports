@@ -1,3 +1,7 @@
+# 2.0.0rc13 — explicit transport and redirect hardening
+
+Set an explicit TLS 1.2 minimum for pinned HTTPS connections while preserving certificate and hostname verification. Construct local redirect Location headers only from fixed literals, retaining the strict language allowlist. Add regression coverage for TLS policy, allowed redirects, and rejected invalid language. RC12 remains a historical prerelease; use RC13 after checks.
+
 # 2.0.0rc12 — macOS OCR compatibility candidate
 
 Darwin may refuse certain limits. For explicitly trusted OCR only, report applied and unavailable caps in the response; keep Linux fail-closed behavior and bounded time, input, page, pixel and output size. Restricted Linux untrusted document workflows are unchanged. Windows does not provide POSIX resource limits. Actual CI outcomes must be checked separately.

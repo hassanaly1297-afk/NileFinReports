@@ -1,3 +1,7 @@
+## 2.0.0rc13 — explicit transport and redirect hardening
+
+Set an explicit TLS 1.2 minimum for pinned HTTPS connections while preserving certificate and hostname verification. Construct local redirect Location headers only from fixed literals, retaining the strict language allowlist. Add regression coverage for TLS policy, allowed redirects, and rejected invalid language. RC12 remains a historical prerelease; use RC13 after checks.
+
 ## 2.0.0rc12 — macOS OCR compatibility candidate
 
 - Report actual OS resource-cap support for explicitly trusted OCR; retain strict Linux failures, never silently claim unsupported limits, and enforce bounded JSON output.

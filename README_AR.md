@@ -1,6 +1,6 @@
 # NileFinReports — دليل التشغيل العربي
 
-الإصدار `2.0.0rc12` مرشح إصدار بحثي، وليس Stable. النواة المحلية لا تتطلب قاعدة البيانات البحثية الخاصة ولا اشتراك ذكاء اصطناعي.
+الإصدار `2.0.0rc13` مرشح إصدار بحثي، وليس Stable. النواة المحلية لا تتطلب قاعدة البيانات البحثية الخاصة ولا اشتراك ذكاء اصطناعي.
 
 ## التشغيل لأول مرة
 
@@ -28,7 +28,7 @@ nilefin copy-db backup.sqlite restored.sqlite --kind global
 
 استخدم أعمدة نموذج CSV في examples/global_seed_dated.csv. يمكن استيراد XLSX موثوق ذي ورقة واحدة وأعمدة مطابقة، بعد تثبيت `python -m pip install ".[research]"`، مع `--format xlsx --trusted-document`؛ لا تقبل الصيغ والملفات المضمنة. احفظ القيم كنص للحفاظ على دقة الكسور. تحقّق من المستند الأصلي قبل اعتماد أي رقم. النسخ والاستعادة إلى ملف جديد فقط، ولا تخلط بين السجل والقيم المالية وسجل مراجعة الخلايا.
 
-Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. لم تُختبر ملفات Windows على Windows فعلياً. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc12-py3-none-any.whl`.
+Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. لم تُختبر ملفات Windows على Windows فعلياً. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc13-py3-none-any.whl`.
 
 النسب المالية في الواجهة، والبحث والفرز والتصدير، وإدارة السجل متاحة محلياً؛ النماذج المالية المتقدمة وأدوات الاستيراد عبر CLI. استخراج PDF وOCR ومراجعة الخلايا تتطلب تبعيات إضافية ومراجعة بشرية. عزل المستندات غير الموثوقة مدعوم بشروط محددة على Linux فقط. OCR بدقة 99% والذكاء الاصطناعي التوليدي والمحركات البديلة والتحقق العلمي الشامل والبناء التنفيذي غير معتمدة. راجع README.md وdocs/USAGE.md وSECURITY.md. لا تعرّض الخادم المحلي للإنترنت.
 
