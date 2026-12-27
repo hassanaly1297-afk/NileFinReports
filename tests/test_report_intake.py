@@ -131,3 +131,14 @@ def test_saved_sources_search(tmp_path):
         assert len(report_library.registered_sources(con,'شركة', '2025','standalone'))==1
         assert not report_library.registered_sources(con,'TEST','2025','consolidated')
         assert not report_library.registered_sources(con,'other')
+
+def test_launcher_ready_opens_home(tmp_path,monkeypatch):
+    from nilefinreports import launcher
+    calls=[]
+    monkeypatch.setattr(launcher.webbrowser,'open',lambda url:calls.append(url) or True)
+    service=launcher.WorkspaceServer(tmp_path/'workspace',port=0)
+    try:
+        address,opened=launcher.open_workspace(service)
+        assert opened and calls==[address] and address.endswith('/home')
+        assert service.server is not None
+    finally:service.stop()

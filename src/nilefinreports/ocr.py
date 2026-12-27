@@ -9,6 +9,13 @@ import tempfile
 
 
 def executable():
+    # An explicitly bundled executable is preferred over system installations.
+    if getattr(sys,'frozen',False):
+        bundled=Path(sys.executable).resolve().parent/'ocr'
+        binary=bundled/('tesseract.exe' if os.name=='nt' else 'tesseract')
+        if binary.is_file() and (bundled/'tessdata').is_dir():
+            os.environ['TESSDATA_PREFIX']=str(bundled/'tessdata')
+            return str(binary)
     path = shutil.which('tesseract')
     if not path and os.name == 'nt':
         # Common per-user and system locations, no PATH modification.

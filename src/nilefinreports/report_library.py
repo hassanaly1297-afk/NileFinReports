@@ -185,16 +185,23 @@ def registered_sources(con, query='', year='', kind=''):
 
 def render_home(con, token, lang, root):
     from .dashboard import ESC, form, field
-    from .research_ui import shell
+    from .research_ui import shell, schema
     ar = lang == 'ar'
     tr = lambda e,a: a if ar else e
-    collection.schema(con)
+    schema(con)
     n = con.execute('SELECT count(*) FROM local_documents').fetchone()[0]
     locations = con.execute('SELECT count(*) FROM local_locations').fetchone()[0]
     reviewed = con.execute("SELECT count(*) FROM local_documents WHERE status='reviewed'").fetchone()[0]
     companies = con.execute('SELECT count(*) FROM companies').fetchone()[0]
+    years = con.execute('SELECT count(DISTINCT year) FROM local_documents').fetchone()[0]
+    extracted = con.execute('SELECT count(*) FROM report_extractions').fetchone()[0]
+    standalone = con.execute("SELECT count(*) FROM local_documents WHERE statement_type='standalone'").fetchone()[0]
+    consolidated = con.execute("SELECT count(*) FROM local_documents WHERE statement_type='consolidated'").fetchone()[0]
     cards = [(tr('Unique reports','تقارير فريدة'), n),(tr('Reviewed identities','هويات مراجعة'),reviewed),
-             (tr('Duplicate locations','مسارات مكررة'),max(0,locations-n)),(tr('Registered companies','شركات مسجلة'),companies)]
+             (tr('Duplicate locations','مسارات مكررة'),max(0,locations-n)),(tr('Registered companies','شركات مسجلة'),companies),
+             (tr('Detected years','سنوات مكتشفة'),years),(tr('Extraction attempts','تقارير خضعت للاستخراج'),extracted),
+             (tr('Standalone candidates','مستقلة (مرشحة ومراجعة)'),standalone),
+             (tr('Consolidated candidates','مجمعة (مرشحة ومراجعة)'),consolidated)]
     metrics = ''.join(f'<div class="metric"><strong>{v}</strong>{ESC(k)}</div>' for k,v in cards)
     upload = f'''<form action="/research/upload" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{ESC(token)}"><input type="hidden" name="lang" value="{lang}">
@@ -213,9 +220,9 @@ def render_home(con, token, lang, root):
     actions = [('catalog', 'Open report library','فتح مكتبة التقارير'),('research/search','Find or download reports','البحث عن التقارير وتنزيلها'),
                ('research/batch','Calculate ratios from Excel','حساب النسب من Excel'),('research/panel','Reviewed research data and export','البيانات البحثية المراجعة والتصدير'),
                ('','Company registry and manual ratios','سجل الشركات والنسب اليدوية'),('research/ocr','OCR setup','إعداد OCR')]
-    links = ''.join(f'<p><a href="/{path}?lang={lang}">{tr(e,a)}</a></p>' for path,e,a in actions)
+    links = ''.join(f'<a href="/{path}?lang={lang}">{tr(e,a)}</a>' for path,e,a in actions)
     return shell('NileFinReports — '+tr('Workspace','مساحة العمل'),lang,
         f'<section><div class="metrics">{metrics}</div><p>{tr("Indexed files are not verified financial records. Review a report before analysis.","الملفات المفهرسة ليست سجلات مالية معتمدة. راجع التقرير قبل التحليل.")}</p></section>'
-        f'<section><h2>{tr("Add financial reports","إضافة تقارير مالية")}</h2>{upload}{folder_upload}{scan}<details><summary>{tr("Index a large folder without copying","فهرسة مجلد كبير دون نسخ")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.","لا تتغير الملفات الأصلية. تبقى النسخ المستوردة على هذا الجهاز.")}</p></section>'
-        f'<section><h2>{tr("Work with your reports","العمل على التقارير")}</h2>{links}</section>'
+        f'<section><h2>{tr("Add financial reports","إضافة تقارير مالية")}</h2><div class="upload-grid">{upload}{folder_upload}</div>{scan}<details><summary>{tr("Index a large folder without copying","فهرسة مجلد كبير دون نسخ")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.","لا تتغير الملفات الأصلية. تبقى النسخ المستوردة على هذا الجهاز.")}</p></section>'
+        f'<section><h2>{tr("Work with your reports","العمل على التقارير")}</h2><div class="action-grid">{links}</div></section>'
         f'<p><a href="/home?lang={"en" if ar else "ar"}">{"English" if ar else "العربية"}</a></p>')

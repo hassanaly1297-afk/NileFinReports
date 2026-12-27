@@ -1,5 +1,6 @@
 """Local workspace launcher (Tk GUI; no shell and no automatic filesystem scan)."""
 import json
+import logging
 import os
 import threading
 from contextlib import contextmanager
@@ -15,6 +16,16 @@ from .collection import checked_root
 
 def default_directory():
     return Path(os.environ.get('LOCALAPPDATA',Path.home()/'.local'/'share'))/'NileFinReports'/'workspace'
+
+
+def open_workspace(service):
+    """Only launch the browser after the loopback server has started."""
+    from urllib.request import urlopen
+    address = service.start() + '/home'
+    with urlopen(address, timeout=10) as response:
+        if response.status != 200:
+            raise ValueError('Workspace did not become ready')
+    return address, webbrowser.open(address)
 
 
 @contextmanager
@@ -92,7 +103,7 @@ def main(directory=None):
         data=json.loads(config.read_text(encoding='utf-8'))
         if data.get('report_folder'):initial=str(checked_root(data['report_folder']))
     except (ValueError,OSError,TypeError):pass
-    folder=tk.StringVar(value=initial);status=tk.StringVar(value='Ready / جاهز')
+    folder=tk.StringVar(value=initial);status=tk.StringVar(value='Starting / جارٍ التشغيل')
     service=None
     box=ttk.Frame(root,padding=22);box.pack(fill='both',expand=True)
     ttk.Label(box,text='NileFinReports',font=('Segoe UI',20,'bold')).pack(anchor='w')
@@ -112,17 +123,31 @@ def main(directory=None):
         try:
             if not service:
                 service=WorkspaceServer(workspace,folder.get() or None)
-                address=service.start()
+                status.set('Preparing local workspace / تجهيز مساحة العمل')
+                root.update_idletasks()
+                service.start()
                 # No passwords or secrets in launcher settings. The folder is explicitly selected.
                 temp=config.with_suffix('.tmp')
                 temp.write_text(json.dumps({'report_folder':folder.get()},ensure_ascii=False),encoding='utf-8')
                 temp.replace(config)
                 select_button.configure(state='disabled');clear_button.configure(state='disabled')
-                status.set('Running / يعمل: '+address)
-            webbrowser.open(service.url+'/home')
-        except (ValueError,OSError) as exc:
+            address, opened = open_workspace(service)
+            status.set('Running / يعمل: '+address)
+            if not opened:
+                messagebox.showinfo('NileFinReports',
+                    'Open this address in your browser / افتح هذا الرابط في المتصفح:\n'+address)
+        except Exception as exc:
             if service:service.stop();service=None
-            status.set(str(exc));messagebox.showerror('NileFinReports',str(exc))
+            status.set('Could not start / تعذر التشغيل')
+            select_button.configure(state='normal');clear_button.configure(state='normal')
+            try:
+                workspace.mkdir(parents=True,exist_ok=True)
+                handler=logging.FileHandler(workspace/'launcher-error.log',encoding='utf-8')
+                logger=logging.getLogger('nilefin-launcher');logger.addHandler(handler)
+                try:logger.exception('Launcher startup failed')
+                finally:logger.removeHandler(handler);handler.close()
+            except OSError:pass
+            messagebox.showerror('NileFinReports',str(exc)+'\nTechnical log / سجل الدعم: '+str(workspace/'launcher-error.log'))
     def stop():
         nonlocal service
         if service:
@@ -136,7 +161,9 @@ def main(directory=None):
         stop();root.destroy()
     ttk.Button(buttons,text='Exit / خروج',command=close).pack(side='left',padx=4)
     ttk.Label(box,text='Keep this window open while using the browser.\nاترك هذه النافذة مفتوحة أثناء استخدام المتصفح.',wraplength=560).pack(anchor='w',pady=15)
-    root.protocol('WM_DELETE_WINDOW',close);root.mainloop()
+    root.protocol('WM_DELETE_WINDOW',close)
+    root.after(150,start)
+    root.mainloop()
 
 
 if __name__=='__main__':
