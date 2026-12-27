@@ -142,3 +142,36 @@ def test_launcher_ready_opens_home(tmp_path,monkeypatch):
         assert opened and calls==[address] and address.endswith('/home')
         assert service.server is not None
     finally:service.stop()
+
+def test_sequential_upload_json_and_full_native_range(tmp_path):
+    import json
+    from nilefinreports import research_ui
+    raw=io.BytesIO()
+    pdf=canvas.Canvas(raw)
+    for page in range(1,32):
+        pdf.drawString(40,700,'Revenue 12345' if page==31 else 'Synthetic fixture')
+        pdf.showPage()
+    pdf.save()
+    svc=WorkspaceServer(tmp_path/'ws',port=0)
+    base=svc.start()
+    try:
+        home=urlopen(base+'/home').read().decode()
+        token=re.search(r'name="csrf" value="([a-f0-9]+)"',home).group(1)
+        assert 'intake.js' in home
+        assert 'fetch' in urlopen(base+'/research/intake.js').read().decode()
+        for i in range(32):
+            data,headers=multipart(token,[(f'Reports/{i}.pdf',raw.getvalue())],{'response':'json','folder_picker':'yes','recursive':'yes'})
+            with urlopen(Request(base+'/research/upload',data=data,headers=headers)) as resp:
+                outcome=json.load(resp)[0]
+                assert outcome[1]==('imported' if i==0 else 'duplicate')
+        digest=outcome[2]
+        with core.database(tmp_path/'ws'/'reports.sqlite') as con:
+            assert con.execute('SELECT count(*) FROM report_intake').fetchone()[0]==32
+            root=tmp_path/'ws'/'imported-reports'
+            assert research_ui.extract(con,digest,root,'text',True)==1
+            entry=con.execute('SELECT * FROM report_extractions').fetchone()
+            assert entry['processed']==31 and json.loads(entry['candidates'])[0]['page']==31
+            assert research_ui.extract(con,digest,root,'text',True,max_pages=2,start_page=30)==1
+            entry=con.execute('SELECT * FROM report_extractions').fetchone()
+            assert entry['start_page']==30 and entry['processed']==2
+    finally:svc.stop()

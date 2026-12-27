@@ -56,7 +56,10 @@ def test_full_local_report_review_to_excel_restart(tmp_path):
         assert '60.00%' in page and '10.00%' in page and 'Unavailable' in page and '<pre>' not in page
         with pytest.raises(HTTPError) as err:post('/research/value',**params,field='assets',revision=0,value='999',currency='EGP',unit='units',page=1,reviewer='Tester',note='Stale',confirmed='yes')
         assert err.value.code==400
-        excel=get('/research/panel.xlsx')[0]
+        assert '10.00%' in get('/research/panel?companies=DEMO,OTHER&start=2024&end=2025&scope=standalone')[0].decode()
+        assert 'No reviewed financial values' in get('/research/panel?companies=OTHER')[0].decode()
+        with pytest.raises(HTTPError): get('/research/panel.xlsx?start=2026')
+        excel=get('/research/panel.xlsx?companies=DEMO&start=2025&end=2025&scope=standalone')[0]
         w=load_workbook(io.BytesIO(excel));rows=list(w['Panel'].values)
         record=dict(zip(rows[0],rows[1]));assert record['assets']=='1000' and record['net_margin']=='0.1' and record['balance_sheet_difference']=='0'
         assert w['Evidence'].max_row==6;w.close()

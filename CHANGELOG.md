@@ -3,6 +3,7 @@
 ## 2.0.0rc17 — workspace acceptance candidate
 
 - Local browser PDF intake, persistent opt-in folder scanning, missing-company registration during identity review, candidate slot counts, direct public PDF intake, and Excel/CSV upload.
+- Follow-up: sequential large-folder import with progress and pause/resume; full native text extraction and absolute page ranges; filtered reviewed panel and evidence export.
 - See [acceptance scope and limitations](docs/RC17_ACCEPTANCE.md). Stable release and new platform acceptance are pending.
 
 - Add explicit report-folder selection and a local GUI launcher with workspace

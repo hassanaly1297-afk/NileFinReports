@@ -132,7 +132,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
         def send(self,body,content='text/html; charset=utf-8',status=200,download=None,inline=None):
             if isinstance(body,str): body=body.encode('utf-8')
             self.send_response(status); self.send_header('Content-Type',content); self.send_header('Content-Length',str(len(body)))
-            self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Referrer-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             if download: self.send_header('Content-Disposition',f'attachment; filename="{download}"')
             elif inline: self.send_header('Content-Disposition',f'inline; filename="{inline}"')
             self.end_headers(); self.wfile.write(body)
@@ -146,6 +146,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             if not self.valid_host(): return self.send('Invalid host',status=403)
             try:
                 u=urlsplit(self.path); q=parse_qs(u.query,max_num_fields=32); get=lambda k,d='':q.get(k,[d])[0]
+                if u.path=='/research/intake.js':
+                    from .intake_ui import SCRIPT
+                    return self.send(SCRIPT,'text/javascript; charset=utf-8')
                 if u.path=='/home':
                     lang=get('lang','en')
                     if lang not in ('ar','en'):raise ValueError('Invalid language')
@@ -180,9 +183,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                             active=report_library.root_for(con,get('id'),roots)
                             params=urlencode({k:get(k) for k in ('q','year','kind','status','frequency','page','lang')})
                             return self.send(research_ui.render_document(con,get('id'),active,token,lang,params))
-                        if u.path=='/research/panel':return self.send(research_ui.render_panel(con,lang))
-                        if u.path=='/research/panel.xlsx':return self.send(research_ui.export_panel(con,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='research-panel.xlsx')
-                        if u.path=='/research/evidence.csv':return self.send(research_ui.export_panel(con,'csv'),'text/csv; charset=utf-8',download='research-evidence.csv')
+                        if u.path=='/research/panel':return self.send(research_ui.render_panel(con,lang,*(get(k) for k in ('companies','start','end','scope'))))
+                        if u.path=='/research/panel.xlsx':return self.send(research_ui.export_panel(con,'xlsx',*(get(k) for k in ('companies','start','end','scope'))),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='research-panel.xlsx')
+                        if u.path=='/research/evidence.csv':return self.send(research_ui.export_panel(con,'csv',*(get(k) for k in ('companies','start','end','scope'))),'text/csv; charset=utf-8',download='research-evidence.csv')
                         if u.path=='/research/ocr':
                             from . import ocr
                             try:
@@ -325,6 +328,8 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     with core.database(db) as con:
                         outcomes=report_library.import_batch(con,managed,files,final,
                             recursive=get('folder_picker')!='yes' or get('recursive')=='yes')
+                    if self.path=='/research/upload' and get('response')=='json':
+                        return self.send(json.dumps(outcomes,ensure_ascii=False),'application/json; charset=utf-8')
                     if len(files)==1 and get('folder_picker')!='yes':
                         if outcomes[0][2]:
                             return self.redirect('/research/report?'+urlencode({'id':outcomes[0][2],'lang':lang}))
@@ -390,7 +395,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                                 core.add_company(con,ticker,get('new_ar'),get('new_en'))
                             collection.decide(con,digest,ticker,get('year'),get('kind'),get('frequency'),'reviewed',get('reviewer'),get('note'))
                         elif self.path=='/research/extract':
-                            research_ui.extract(con,digest,active,get('mode'),get('confirmed')=='yes',get('language'),int(get('pages')))
+                            research_ui.extract(con,digest,active,get('mode'),get('confirmed')=='yes',get('language'),int(get('pages')) if get('pages') else None,int(get('start_page','1')))
                         else:
                             collection.fetch_local(con,digest,active)
                             research_ui.save_value(con,digest,get('field'),get('value'),get('currency'),get('unit'),int(get('page')),get('reviewer'),get('note'),get('confirmed')=='yes',int(get('revision')))

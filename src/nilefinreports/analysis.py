@@ -72,24 +72,34 @@ def candidates(pages):
                     results.append({'field':field,'page':page,'line':raw.strip(),'number_tokens':nums+grouped,'status':'candidate',**({'space_group_alternatives':grouped,'grouping_warning':'Unselected alternatives; verify column boundaries and signs.'} if grouped else {})})
     return results
 
-def extract_pdf(path, max_pages=100, *, trusted=False):
+def extract_pdf(path, max_pages=100, *, trusted=False, start_page=1):
     from .document_policy import require_trusted
     require_trusted(trusted)
     try:
         from pypdf import PdfReader
         from pypdf.errors import PdfReadError
     except ImportError as e: raise ValueError('Install PDF support: pip install .[pdf]') from e
-    if not 1 <= max_pages <= 500: raise ValueError('max_pages must be 1–500')
+    if max_pages is not None and not 1 <= max_pages <= 500: raise ValueError('max_pages must be 1–500')
+    if type(start_page) is not int or start_page < 1: raise ValueError('Invalid starting page')
     if Path(path).stat().st_size > 25_000_000: raise ValueError('PDF exceeds 25 MB limit')
     info=inspect_pdf(path)
     if not info['pdf_header']: raise ValueError('Not a PDF by header')
     try:
         reader=PdfReader(path)
         if reader.is_encrypted: raise ValueError('Encrypted PDF unsupported')
-        texts=[reader.pages[i].extract_text() or '' for i in range(min(max_pages,len(reader.pages)))]
+        total=len(reader.pages)
+        if start_page>total: raise ValueError('Starting page exceeds document length')
+        count=total-start_page+1 if max_pages is None else min(max_pages,total-start_page+1)
+        if count>500: raise ValueError('Full selection exceeds 500 pages; specify a smaller page range')
+        found=[]; empty=[]
+        for i in range(start_page-1,start_page-1+count):
+            text=reader.pages[i].extract_text() or ''
+            if not text.strip(): empty.append(i+1)
+            for row in candidates([text]):
+                row['page']=i+1; found.append(row)
     except PdfReadError as e:
         raise ValueError(f'Could not parse PDF: {e}') from e
-    return {**info,'total_pages':len(reader.pages),'pages_processed':len(texts),'pages_without_text':[i+1 for i,t in enumerate(texts) if not t.strip()], 'candidates':candidates(texts),'warning':'Review source page, year, currency, units, signs and note references. No automatic numeric selection or OCR.'}
+    return {**info,'total_pages':len(reader.pages),'pages_processed':count,'start_page':start_page,'pages_without_text':empty, 'candidates':found,'warning':'Review source page, year, currency, units, signs and note references. No automatic numeric selection or OCR.'}
 
 def ratios(values):
     """Keep reconciliation exact across the supported decimal exponent range."""

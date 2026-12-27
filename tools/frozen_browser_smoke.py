@@ -72,6 +72,17 @@ def run(archive,out,chromium=None,require_bundled_ocr=False):
                 page.screenshot(path=str(out/'import-ar.png'),full_page=True)
                 assert page.request.get(base+'/catalog/pdf?id='+digest).body()==pdf.read_bytes()
                 result['checks'].update(home_sidebar=True,arabic_folder=True,import_report=True,download_bytes=True)
+                # Thirty-one aliases exercise real browser queue, not one oversized HTTP request.
+                many=root/'تقارير كثيرة';many.mkdir()
+                for index in range(32):
+                    (many/f'report-{index}.pdf').write_bytes(pdf.read_bytes())
+                page.goto(base+'/home?lang=en')
+                page.locator('input[webkitdirectory]').set_input_files(str(many))
+                page.get_by_role('button',name='Import selected folder').click()
+                page.get_by_text('Processed 32/32',exact=False).wait_for(timeout=120000)
+                assert 'Duplicates: 32' in page.locator('body').inner_text()
+                page.screenshot(path=str(out/'large-import-en.png'),full_page=True)
+                result['checks']['large_folder_32_files']=True
                 page.goto(base+'/home?lang=en');page.screenshot(path=str(out/'home-en.png'),full_page=True)
                 page.set_viewport_size({'width':390,'height':844})
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')

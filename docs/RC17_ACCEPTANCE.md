@@ -4,7 +4,7 @@ This continuation starts from RC16 and the existing Git history. It is not a Sta
 
 ## New user-facing workflow
 - Launcher opens the bilingual workspace home. Existing registry routes remain available.
-- Add one or multiple PDF copies (30 files/50 MB request, 25 MB per PDF) or explicitly authorize a local directory and scan its subdirectories in place. No original is modified. Authorized folders survive restart. Scans are bounded and repeated files are detected by SHA-256.
+- Add one or multiple PDF copies (large selections automatically sent one PDF per request, 25 MB per PDF; pause/resume within current browser page) or explicitly authorize a local directory and scan its subdirectories in place. No original is modified. Authorized folders survive restart. Scans are bounded and repeated files are detected by SHA-256.
 - Candidate annual slots are shown separately from registered research slots. Parenthesized ticker hints are unverified. A researcher can register a missing company during identity review; both names, period, scope and original-document evidence are required.
 - The local collection appears ahead of the historical registry. Preview and download are separate. The existing explicit OCR/transcription/ratio/export workflow remains intact.
 - Public disclosure-page link discovery and direct PDF intake use the existing pinned public-IP collector, robots checks, redirect and byte limits. The user must explicitly confirm network access. Imported PDFs remain candidates, not authenticated reports.
@@ -25,3 +25,10 @@ The first RC17 branch security run reported CVE-2026-150312 in pypdf 6.21.4 and 
 - Saved-source search supports company name/ticker, year and scope. These are local registry links, explicitly not live Internet search results. Existing disclosure-page discovery and direct download remain opt-in.
 - Linux local test suite: 492 passed, one warning, combined coverage displayed as 84%. Installed-wheel Chromium test: Arabic directory selection, nested path, one authentic PDF, duplicate and malformed entry, preview byte equality and restart passed. The malformed entry was intentionally synthetic.
 - Previous RC17 commit's hosted matrix: five jobs passed (three Ubuntu, two Windows), two macOS jobs cancelled. Security runtime audit failed on Pillow CVE-2026-137940; scanner-security passed. No security warning is suppressed and no Stable release is authorized while this advisory remains unresolved.
+
+### RC17 follow-up: large intake, native page ranges and panel filters
+
+- Large selections (>30 files or at least 49 MB) are uploaded sequentially with per-file results, progress, and pause/resume while the browser page stays open. Re-select after a restart; existing copies are detected by SHA-256. A single PDF still has a 25 MB limit. Folder indexing remains a non-copying alternative.
+- Native text extraction defaults to the full document (up to 500 pages); select a starting page and optional page count. Candidate page numbers are absolute. Each extraction replaces the candidate snapshot, not reviewed values. OCR starts at page 1 and needs an explicit count (up to 100; restricted Linux up to 20). Full-document OCR, accurate automated cell extraction and real-report validation remain open.
+- Reviewed annual panel filters accept comma-separated company tickers, year bounds and scope. Filtered Excel and evidence CSV use the same criteria. Conflicting units and duplicate identities still require reconciliation.
+- These are candidate improvements, not a Stable declaration.

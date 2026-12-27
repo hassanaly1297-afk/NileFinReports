@@ -17,6 +17,8 @@ def schema(con):
         sha256 TEXT PRIMARY KEY REFERENCES local_documents(sha256),
         pages INTEGER NOT NULL, processed INTEGER NOT NULL, method TEXT NOT NULL,
         candidates TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
+    if "start_page" not in {r[1] for r in con.execute("PRAGMA table_info(report_extractions)")}:
+        con.execute("ALTER TABLE report_extractions ADD COLUMN start_page INTEGER NOT NULL DEFAULT 1")
     con.execute("""CREATE TABLE IF NOT EXISTS report_transcriptions (
         id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL REFERENCES local_documents(sha256),
         identity TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL,
@@ -32,20 +34,22 @@ def document(con, digest):
     return dict(row)
 
 
-def extract(con,digest,root,mode,confirmed,language='ara+eng',max_pages=10):
+def extract(con,digest,root,mode,confirmed,language='ara+eng',max_pages=None,start_page=1):
     """Snapshot and verify the PDF, then use an explicitly selected parser.
     Trusted parsing on Windows is not a sandbox; restricted Linux never falls back.
     """
     document(con,digest)
     if mode not in ('text','ocr','restricted') or confirmed is not True:
         raise ValueError('Select an extraction method and confirm the source/trust boundary')
-    if not 1<=max_pages<=20: raise ValueError('Choose 1–20 pages')
+    if start_page<1 or (max_pages is not None and not 1<=max_pages<=500): raise ValueError('Choose a valid page range (up to 500 pages)')
+    if mode!='text' and start_page!=1: raise ValueError('OCR and restricted mode currently start at page 1; use native text for other ranges')
+    if mode!='text' and max_pages is None: raise ValueError('For OCR choose a page count (up to 100; restricted Linux up to 20)')
     raw=collection.fetch_local(con,digest,root)
     if len(raw)>25_000_000: raise ValueError('Extraction limited to 25 MB; use a reviewed page subset')
     with tempfile.TemporaryDirectory(prefix='nilefin-report-') as temp:
         path=Path(temp)/'report.pdf';path.write_bytes(raw)
         if mode=='text':
-            result=analysis.extract_pdf(path,max_pages,trusted=True)
+            result=analysis.extract_pdf(path,max_pages,trusted=True,start_page=start_page)
         elif mode=='ocr':
             from . import ocr
             result=ocr.extract(path,max_pages,language,200,trusted=True,hybrid=True)
@@ -58,14 +62,14 @@ def extract(con,digest,root,mode,confirmed,language='ara+eng',max_pages=10):
     if len(rows)>MAX_CANDIDATES: raise ValueError('Too many candidate rows; reduce page count')
     clean=[]
     for r in rows:
-        if r['field'] not in analysis.LABELS or not 1<=r['page']<=result['pages_processed']:
+        if r['field'] not in analysis.LABELS or not start_page<=r['page']<start_page+result['pages_processed']:
             raise ValueError('Invalid candidate evidence')
         clean.append({'field':r['field'],'page':r['page'],'line':str(r['line'])[:2000],
                       'tokens':[str(t)[:100] for t in r['number_tokens'][:60]]})
-    con.execute("""INSERT INTO report_extractions VALUES (?,?,?,?,?,?)
+    con.execute("""INSERT INTO report_extractions (sha256,pages,processed,method,candidates,recorded_at,start_page) VALUES (?,?,?,?,?,?,?)
         ON CONFLICT(sha256) DO UPDATE SET pages=excluded.pages,processed=excluded.processed,
-        method=excluded.method,candidates=excluded.candidates,recorded_at=excluded.recorded_at""",
-        (digest,result['total_pages'],result['pages_processed'],mode,json.dumps(clean,ensure_ascii=False),collection.now()))
+        method=excluded.method,candidates=excluded.candidates,recorded_at=excluded.recorded_at,start_page=excluded.start_page""",
+        (digest,result['total_pages'],result['pages_processed'],mode,json.dumps(clean,ensure_ascii=False),collection.now(),start_page))
     return len(clean)
 
 
@@ -105,10 +109,16 @@ def latest_values(con,row):
     return {r['field']:dict(r) for r in records}
 
 
-def packets(con):
+def packets(con, companies="", start="", end="", scope=""):
     schema(con)
+    tickers={core.ticker(x) for x in re.split(r"[ ,;]+",companies.strip()) if x}
+    first=core.year_value(start) if start else 0
+    last=core.year_value(end) if end else 9999
+    if first>last: raise ValueError("Start year must not exceed end year")
+    if scope: core.statement_type(scope)
     result=[]
     for row in con.execute("SELECT * FROM local_documents WHERE status='reviewed' AND frequency='annual'"):
+        if (tickers and row['ticker'] not in tickers) or not first<=row['year']<=last or (scope and row['statement_type']!=scope): continue
         vals=latest_values(con,row)
         if not vals:continue
         contexts={(r['currency'],r['unit']) for r in vals.values()}
@@ -184,12 +194,12 @@ def render_document(con,digest,root,token,lang,params=''):
         body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser","معاينة التقرير في المتصفح")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF","تنزيل التقرير الأصلي")}</a>'
     body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, enter its ticker and both names below. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأدخل رمزها واسميها أدناه. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
     methods=[('text',tr('Native PDF text (trusted files only)','النص الأصلي (ملفات موثوقة فقط)')),('ocr',tr('Hybrid text + OCR (trusted files only)','نص وOCR (ملفات موثوقة فقط)')),('restricted',tr('Restricted Linux worker','العامل المعزول على Linux'))]
-    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('pages',tr('First pages (1–20)','أول صفحات (١–٢٠)'),10,'number')+select('language',tr('OCR language','لغة OCR'),[('ara+eng','Arabic + English'),('eng','English'),('ara','Arabic'),('fas','Persian')])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
+    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('start_page',tr('Starting page (native text)','صفحة البداية (النص الأصلي)'),1,'number')+field('pages',tr('Pages to read (blank = entire native text report, max 500; OCR: 1–100; restricted: 1–20)','عدد الصفحات (فارغ = كامل التقرير النصي حتى ٥٠٠؛ OCR: حتى ١٠٠؛ المعزول: حتى ٢٠)'), '', 'number',required=False)+select('language',tr('OCR language','لغة OCR'),[('ara+eng','Arabic + English'),('eng','English'),('ara','Arabic'),('fas','Persian')])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
     body+='<section><h2>'+tr('3. Extract candidates','٣. استخراج القيم المرشحة')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values','استخراج مرشحات'),lang)
     e=con.execute('SELECT * FROM report_extractions WHERE sha256=?',(digest,)).fetchone()
     if e:
         rows=json.loads(e['candidates'])
-        body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval","صف مرشح دون اعتماد آلي")} · {e["processed"]}/{e["pages"]} {tr("pages","صفحات")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field","البند")}</th><th>{tr("Original text","النص المستخرج")}</th><th>{tr("Possible tokens","الأرقام المرشحة")}</th></tr></thead><tbody>'
+        body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval","صف مرشح دون اعتماد آلي")} · {e["start_page"]}–{e["start_page"]+e["processed"]-1} / {e["pages"]} {tr("pages","صفحات")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field","البند")}</th><th>{tr("Original text","النص المستخرج")}</th><th>{tr("Possible tokens","الأرقام المرشحة")}</th></tr></thead><tbody>'
         for r in rows:
             body+=f'<tr><td><a target="_blank" rel="noopener" href="/catalog/pdf?id={digest}&amp;view=inline#page={r["page"]}">{r["page"]}</a></td><td>{ESC(FIELD_AR.get(r["field"],r["field"]) if ar else r["field"])}</td><td>{ESC(r["line"])}</td><td>{ESC(" | ".join(r["tokens"]))}</td></tr>'
         body+='</tbody></table></div>'
@@ -214,21 +224,25 @@ def render_document(con,digest,root,token,lang,params=''):
     return shell(title,lang,body,back)
 
 
-def render_panel(con,lang):
-    from .dashboard import ESC
+def render_panel(con,lang,companies='',start='',end='',scope=''):
+    from .dashboard import ESC,field,select
+    from urllib.parse import urlencode
     ar=lang=='ar';tr=lambda e,a:a if ar else e
-    ps=packets(con); title=tr('Research panel','لوحة البيانات البحثية')
+    ps=packets(con,companies,start,end,scope); title=tr('Research panel','لوحة البيانات البحثية')
     body='<section><h2>'+tr('Reviewed annual reports','التقارير السنوية المراجعة')+'</h2><p>'+tr('Only explicit manual transcriptions enter this panel. Candidate OCR is excluded. Conflicting reports for a company/year/scope must be reconciled.','لا تدخل إلا القيم التي راجعها المستخدم صراحة. تُستبعد مرشحات OCR ويجب تسوية التقارير المتعارضة.')+'</p>'
+    filters=field('companies',tr('Company tickers (comma-separated)','رموز الشركات (مفصولة بفواصل)'),companies,required=False)+field('start',tr('From year','من سنة'),start,'number',required=False)+field('end',tr('To year','إلى سنة'),end,'number',required=False)+select('scope',tr('Scope','نوع القوائم'),[('',tr('All','الكل')),('standalone',tr('Standalone','مستقلة')),('consolidated',tr('Consolidated','مجمعة'))],scope)
+    body+=f'<form method="get" action="/research/panel"><input type="hidden" name="lang" value="{lang}">{filters}<button>{tr("Filter","تصفية")}</button></form>'
+    query=ESC(urlencode(dict(companies=companies,start=start,end=end,scope=scope,lang=lang)))
     if not ps:body+='<p class="notice">'+tr('No reviewed financial values yet. Open a report in the catalog to get started.','لا توجد قيم مالية مراجعة بعد. افتح تقريراً من الدليل للبدء.')+'</p></section>'
     else:
-        data=panel.build(ps);body+=f'<p>{len(data["panel"])} {tr("firm-year-scope rows","حالة شركة وسنة ونوع")}</p><p><a href="/research/panel.xlsx">{tr("Download Excel workbook","تنزيل ملف Excel")}</a> · <a href="/research/evidence.csv">{tr("Download evidence CSV","تنزيل CSV للأدلة")}</a></p></section>'
+        data=panel.build(ps);body+=f'<p>{len(data["panel"])} {tr("firm-year-scope rows","حالة شركة وسنة ونوع")}</p><p><a href="/research/panel.xlsx?{query}">{tr("Download Excel workbook","تنزيل ملف Excel")}</a> · <a href="/research/evidence.csv?{query}">{tr("Download evidence CSV","تنزيل CSV للأدلة")}</a></p></section>'
         for r in data['panel'][:100]:
             body+=f'<section><h2>{ESC(r["ticker"])} · {r["year"]} · {ESC(r["statement_type"])} · {ESC(r["currency"])}</h2>'+ratio_table(r,lang)+'</section>'
     return shell(title,lang,body,'/catalog?lang='+lang)
 
 
-def export_panel(con,kind):
-    data=panel.build(packets(con))
+def export_panel(con,kind,companies="",start="",end="",scope=""):
+    data=panel.build(packets(con,companies,start,end,scope))
     if kind=='csv':return collection.csv_text(data['evidence'],list(data['evidence'][0]))
     with tempfile.TemporaryDirectory(prefix='nilefin-panel-') as temp:
         dest=Path(temp)/'panel.xlsx';panel.export(data,dest,'xlsx');return dest.read_bytes()

@@ -205,12 +205,12 @@ def render_home(con, token, lang, root):
     metrics = ''.join(f'<div class="metric"><strong>{v}</strong>{ESC(k)}</div>' for k,v in cards)
     upload = f'''<form action="/research/upload" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{ESC(token)}"><input type="hidden" name="lang" value="{lang}">
-    <label>{tr('Select PDF files (up to 30)','اختر ملفات PDF (حتى ٣٠)')}<input type="file" name="files" accept=".pdf,application/pdf" multiple required></label>
+    <label>{tr('Select PDF files (25 MB per file)','اختر ملفات PDF (٢٥ ميجابايت لكل ملف)')}<input type="file" name="files" accept=".pdf,application/pdf" multiple required></label>
     <button>{tr('Import reports','استيراد التقارير')}</button></form>'''
     folder_upload = f'''<form action="/research/upload" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{ESC(token)}"><input type="hidden" name="lang" value="{lang}">
     <input type="hidden" name="folder_picker" value="yes">
-    <label>{tr('Choose folder (up to 30 files / 50 MB total)','اختر مجلدًا (حتى ٣٠ ملفًا / ٥٠ ميجابايت)')}<input type="file" name="files" webkitdirectory multiple required></label>
+    <label>{tr('Choose folder (large selections imported sequentially)','اختر مجلدًا (تُستورد الملفات الكثيرة بالتتابع)')}<input type="file" name="files" webkitdirectory multiple required></label>
     <label><input type="checkbox" name="recursive" value="yes" checked> {tr('Include nested folders','تضمين المجلدات الفرعية')}</label>
     <button>{tr('Import selected folder','استيراد المجلد المحدد')}</button></form>'''
     scan = form('catalog/scan',token,'',tr('Rescan selected launcher folder','إعادة فحص مجلد التشغيل'),lang) if root else ''
@@ -223,6 +223,6 @@ def render_home(con, token, lang, root):
     links = ''.join(f'<a href="/{path}?lang={lang}">{tr(e,a)}</a>' for path,e,a in actions)
     return shell('NileFinReports — '+tr('Workspace','مساحة العمل'),lang,
         f'<section><div class="metrics">{metrics}</div><p>{tr("Indexed files are not verified financial records. Review a report before analysis.","الملفات المفهرسة ليست سجلات مالية معتمدة. راجع التقرير قبل التحليل.")}</p></section>'
-        f'<section><h2>{tr("Add financial reports","إضافة تقارير مالية")}</h2><div class="upload-grid">{upload}{folder_upload}</div>{scan}<details><summary>{tr("Index a large folder without copying","فهرسة مجلد كبير دون نسخ")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.","لا تتغير الملفات الأصلية. تبقى النسخ المستوردة على هذا الجهاز.")}</p></section>'
+        f'<section><h2>{tr("Add financial reports","إضافة تقارير مالية")}</h2><div class="upload-grid">{upload}{folder_upload}</div>{scan}<details open><summary>{tr("Index a large folder without copying","فهرسة مجلد كبير دون نسخ")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.","لا تتغير الملفات الأصلية. تبقى النسخ المستوردة على هذا الجهاز.")}</p></section>'
         f'<section><h2>{tr("Work with your reports","العمل على التقارير")}</h2><div class="action-grid">{links}</div></section>'
-        f'<p><a href="/home?lang={"en" if ar else "ar"}">{"English" if ar else "العربية"}</a></p>')
+        f'<script src="/research/intake.js" defer></script><p><a href="/home?lang={"en" if ar else "ar"}">{"English" if ar else "العربية"}</a></p>')
