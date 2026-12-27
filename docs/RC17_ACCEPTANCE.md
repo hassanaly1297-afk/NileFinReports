@@ -15,3 +15,6 @@ PDF page rendering is trusted-only unless the existing restricted Linux worker i
 
 ## Upgrade
 Stop the old launcher and copy the workspace directory as a backup before updating. Use the same workspace directory after installation. New tables are additive (report_intake, report_folders). Imported reports stay in imported-reports next to the registry database. All original local PDF paths remain unchanged. This release candidate needs cross-platform CI and Windows user acceptance before public release.
+
+## Security gate (27 December 2026)
+The first RC17 branch security run reported CVE-2026-150312 in pypdf 6.21.4 and CVE-2026-137940 in Pillow 13.0.0. The PDF dependency floor was raised to 7.2 (tested locally with 7.4.2). The Pillow advisory had no fixed version reported; downgrading to 12.3.0 would reintroduce other advisories. The release remains blocked pending a verified fix and clean security workflow. Do not process untrusted files in trusted mode.
