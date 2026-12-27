@@ -29,9 +29,9 @@ jobs:
           Copy-Item $src $dest -Recurse
           New-Item -ItemType Directory -Force "$dest/tessdata" | Out-Null
           foreach ($lang in @('eng','ara','fas','osd')) {
-            Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -OutFile "$dest/tessdata/$lang.traineddata"
+            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -OutFile "$dest/tessdata/$lang.traineddata"
           }
-          Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/LICENSE" -OutFile "$dest/tessdata/LICENSE"
+          Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 3 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/LICENSE" -OutFile "$dest/tessdata/LICENSE"
           & "$dest/tesseract.exe" --tessdata-dir "$dest/tessdata" --list-langs
           if ($LASTEXITCODE -ne 0) { throw 'Bundled OCR diagnostics failed' }
       - name: Package user-facing entry point
