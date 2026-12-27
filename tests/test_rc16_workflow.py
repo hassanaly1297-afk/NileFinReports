@@ -144,7 +144,7 @@ def test_large_folder_scan_repeat(tmp_path):
 def test_batch_and_public_search_http(tmp_path,monkeypatch):
     from nilefinreports import batch,network
     from re import search
-    monkeypatch.setattr(network,'discover',lambda url:[{'url':'https://example.org/report.pdf','label':'Synthetic public link','direct_pdf_hint':True}])
+    monkeypatch.setattr(network,'discover',lambda url, collector=None:[{'url':'https://example.org/report.pdf','label':'Synthetic public link','direct_pdf_hint':True}])
     srv=WorkspaceServer(tmp_path/'ws',port=0)
     base=srv.start()
     try:
@@ -161,4 +161,7 @@ def test_batch_and_public_search_http(tmp_path,monkeypatch):
         with pytest.raises(HTTPError):post('/research/search',dict(source='https://example.org/',confirmed='no'))
         with post('/research/search',dict(source='https://example.org/',confirmed='yes')) as r:
             assert 'Synthetic public link' in r.read().decode() and 'result=' in r.url
+        with post('/research/search-many',dict(sources='https://example.org/\nhttps://example.net/',confirmed='yes')) as r:
+            html=r.read().decode();assert html.count('Synthetic public link')==2 and 'https://example.net/' in html
+        with pytest.raises(HTTPError):post('/research/search-many',dict(sources='https://example.org/',confirmed='no'))
     finally:srv.stop()

@@ -215,6 +215,8 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                             ar=lang=='ar';body='<section><p>'+('ضع رابط صفحة الإفصاحات أو علاقات المستثمرين العامة. يتم الاتصال بالموقع بعد تأكيدك فقط. الناتج روابط مرشحة وليست تقارير مؤكدة.' if ar else 'Enter a public investor-relations or disclosure page. The site is contacted only after you confirm; results are candidate links, not authenticated reports.')+'</p>'+form('research/search',token,field('source','Public disclosure page / صفحة الإفصاحات','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> Contact this public site / الاتصال بالموقع</label>','Find links / البحث عن الروابط',lang)+'</section>'
                             body+='<section><h2>Download a PDF / تنزيل تقرير PDF</h2>'+form('research/download',token,field('source','Direct PDF URL / رابط PDF مباشر','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> I authorize this public request / أوافق على الاتصال بالمصدر</label>','Download and import / تنزيل واستيراد',lang)+'</section>'
                             body+='<section><h2>Search saved source links / البحث في روابط المصادر المحفوظة</h2><form action="/research/saved-sources"><input type="hidden" name="lang" value="'+lang+'">'+field('q','Company name or ticker / الشركة أو الرمز',required=False)+field('year','Year / السنة',kind='number',required=False)+select('kind','Scope / النوع',[('','All / الكل'),('standalone','Standalone / مستقلة'),('consolidated','Consolidated / مجمعة')])+'<button>Search saved links / بحث</button></form></section>'
+                            body+='<section><h2>'+('بحث مباشر في عدة صفحات عامة' if ar else 'Live discovery from multiple public pages')+'</h2><p>'+('أدخل حتى عشر صفحات إفصاح، رابطاً في كل سطر. سيظهر فشل أي مصدر بصورة منفصلة.' if ar else 'Enter up to ten disclosure pages, one URL per line. Source failures are shown separately.')+'</p>'+form('research/search-many',token,'<label>'+('صفحات المصادر' if ar else 'Source pages')+'<textarea name="sources" required></textarea></label><label><input type="checkbox" name="confirmed" value="yes" required> '+('أوافق على الاتصال بهذه المواقع العامة' if ar else 'I authorize contacting these public websites')+'</label>',('بحث مباشر' if ar else 'Search live sources'),lang)+'</section>'
+                            body+='<section><h2>'+('صفحات رسمية مقترحة للبدء' if ar else 'Suggested official starting pages')+'</h2><p><a target="_blank" rel="noopener noreferrer" href="https://www.juhayna.com/annual-reports/">'+('جهينة (JUFO)' if ar else 'Juhayna (JUFO)')+'</a> · <a target="_blank" rel="noopener noreferrer" href="https://ir.te.eg/en/FinancialInformation/AnnualReports">'+('المصرية للاتصالات (ETEL)' if ar else 'Telecom Egypt (ETEL)')+'</a></p></section>'
                             return self.send(research_ui.shell('البحث في المصادر' if ar else 'Online report sources',lang,body))
                         if u.path=='/research/saved-sources':
                             rows=report_library.registered_sources(con,get('q'),get('year'),get('kind'))
@@ -223,6 +225,20 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                                 body+='<tr><td>'+ESC(row['ticker']+' · '+row['name_ar' if lang=='ar' else 'name_en'])+'</td><td>'+str(row['year'])+'</td><td>'+ESC(row['statement_type'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">Open source / فتح المصدر</a>'+form('research/download',token,'<input type="hidden" name="source" value="'+ESC(row['url'])+'"><label><input type="checkbox" name="confirmed" value="yes" required> Confirm / تأكيد</label>','Download if PDF / تنزيل إن كان PDF',lang)+'</td></tr>'
                             body+='</tbody></table></div><p><a href="/research/search?lang='+lang+'">Back to search / العودة للبحث</a></p></section>'
                             return self.send(research_ui.shell('Saved source links / روابط المصادر المحفوظة',lang,body))
+                        if u.path=='/research/search-many-result':
+                            with result_lock:item=results.get(get('result'))
+                            if not item or item[0]!='search-many':return self.send('Result expired',status=404)
+                            ar=lang=='ar';tr=lambda en,a:a if ar else en
+                            body='<section><p>'+tr('Candidates only; verify dates, identity and scope against the PDF.','روابط مرشحة فقط؛ تحقق من السنة والهوية والنوع من المستند.')+'</p>'
+                            for source in item[1]:
+                                body+='<h3>'+ESC(source['source_url'])+'</h3>'
+                                if source['error']:body+='<p class="notice">'+tr('Source failed: ','تعذر الوصول إلى المصدر: ')+ESC(source['error'])+'</p>'
+                                else:
+                                    body+='<div class="scroll"><table><thead><tr><th>'+tr('Report label','عنوان التقرير')+'</th><th>'+tr('Source','المصدر')+'</th></tr></thead><tbody>'
+                                    for row in source['candidates']:
+                                        body+='<tr><td>'+ESC(row['label'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">'+tr('Open source','فتح المصدر')+'</a>'+form('research/download',token,'<input type="hidden" name="source" value="'+ESC(row['url'])+'"><label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Confirm','تأكيد')+'</label>',tr('Download PDF','تنزيل PDF'),lang)+'</td></tr>'
+                                    body+='</tbody></table></div>'
+                            return self.send(research_ui.shell(tr('Live discovery results','نتائج البحث المباشر'),lang,body+'</section>'))
                         if u.path=='/research/search-result':
                             with result_lock:item=results.get(get('result'))
                             if not item or item[0]!='search':return self.send('Result expired; search again',status=404)
@@ -350,6 +366,15 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     if get('confirmed')!='yes':raise ValueError('Confirm reviewed inputs')
                     rid=remember(('batch',batch.from_text(get('data'))))
                     return self.redirect('/research/batch-result?'+urlencode({'result':rid,'lang':lang}))
+                if self.path=='/research/search-many':
+                    if get('confirmed')!='yes':raise ValueError('Confirm public site access')
+                    from .network import discover_many
+                    urls=list(dict.fromkeys(u.strip() for u in get('sources').splitlines() if u.strip()))
+                    if not 1<=len(urls)<=10:raise ValueError('Provide 1–10 distinct source pages')
+                    rows=discover_many(urls)
+                    if any(len(r['candidates'])>500 for r in rows): raise ValueError('Too many source links; use more specific pages')
+                    rid=remember(('search-many',rows))
+                    return self.redirect('/research/search-many-result?'+urlencode({'result':rid,'lang':lang}))
                 if self.path=='/research/search':
                     if get('confirmed')!='yes':raise ValueError('Confirm public site access')
                     from .network import discover

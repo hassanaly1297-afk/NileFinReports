@@ -69,7 +69,7 @@ class Tess:
         if self.handle: self.lib.TessBaseAPIDelete(self.handle); self.handle=None
 
 
-def worker(max_pages,dpi,lang):
+def worker(max_pages,dpi,lang,start_page=1):
     import resource
     import codecs
     for encoding in ('utf-16-le','utf-16-be','utf-8','latin-1'): codecs.lookup(encoding)
@@ -101,7 +101,8 @@ def worker(max_pages,dpi,lang):
     doc=pdfium.PdfDocument(data); rows=[]; methods=[]; texts=[]
     try:
         total=len(doc)
-        for i in range(min(total,max_pages)):
+        if not 1<=start_page<=total: raise ValueError('Starting page exceeds document length')
+        for i in range(start_page-1,min(total,start_page-1+max_pages)):
             page=doc[i]
             try:
                 tpage=page.get_textpage()
@@ -132,7 +133,7 @@ def worker(max_pages,dpi,lang):
                 methods.append('ocr'); texts.append(text)
                 rows.extend({**r,'page':i+1,'sha256':digest} for r in found)
             finally: page.close()
-        return {'sha256':digest,'total_pages':total,'pages_processed':len(methods),'page_methods':methods,'page_texts':texts,'candidates':rows,'restricted_worker':True,'warning':'Candidate values only. Review source, column, period and currency.'}
+        return {'sha256':digest,'total_pages':total,'pages_processed':len(methods),'start_page':start_page,'page_methods':methods,'page_texts':texts,'candidates':rows,'restricted_worker':True,'warning':'Candidate values only. Review source, column, period and currency.'}
     finally:
         doc.close(); tess.close()
         if alternate: alternate.close()
@@ -154,28 +155,28 @@ def open_regular(path):
     finally: os.close(directory)
 
 
-def validate_response(result,digest,max_pages):
+def validate_response(result,digest,max_pages,start_page=1):
     if not isinstance(result,dict) or result.get('restricted_worker') is not True or result.get('sha256')!=digest:
         raise ValueError('Invalid worker response')
     total=result.get('total_pages');count=result.get('pages_processed')
     texts=result.get('page_texts');methods=result.get('page_methods');rows=result.get('candidates')
-    if type(total) is not int or type(count) is not int or not 0<=count<=min(total,max_pages): raise ValueError('Invalid worker page count')
+    if type(total) is not int or type(count) is not int or not 0<=count<=min(total-start_page+1,max_pages) or result.get("start_page",1)!=start_page: raise ValueError('Invalid worker page count')
     if not isinstance(texts,list) or len(texts)!=count or any(not isinstance(t,str) for t in texts) or sum(map(len,texts))>4_000_000:
         raise ValueError('Invalid worker text')
     if not isinstance(methods,list) or len(methods)!=count or any(m not in ('native_text','ocr') for m in methods): raise ValueError('Invalid worker methods')
     if not isinstance(rows,list) or len(rows)>100000: raise ValueError('Invalid worker candidates')
     from .analysis import LABELS
     for row in rows:
-        if not isinstance(row,dict) or row.get('status')!='candidate' or row.get('sha256')!=digest or type(row.get('page')) is not int or not 1<=row['page']<=count or not isinstance(row.get('field'),str) or row['field'] not in LABELS:
+        if not isinstance(row,dict) or row.get('status')!='candidate' or row.get('sha256')!=digest or type(row.get('page')) is not int or not start_page<=row['page']<start_page+count or not isinstance(row.get('field'),str) or row['field'] not in LABELS:
             raise ValueError('Invalid worker candidate')
         tokens=row.get('number_tokens')
         if not isinstance(tokens,list) or not tokens or any(not isinstance(t,str) or len(t)>1000 for t in tokens): raise ValueError('Invalid worker numeric tokens')
     return result
 
 
-def extract(path,max_pages=20,dpi=250,language='ara+eng'):
+def extract(path,max_pages=20,dpi=250,language='ara+eng',*,start_page=1):
     if sys.platform!='linux': raise ValueError('Restricted PDF mode requires Linux seccomp')
-    if type(max_pages) is not int or not 1<=max_pages<=20 or dpi not in (150,200,250,300) or language not in ('eng','ara','fas','ara+eng','eng+ara','fas+ara'): raise ValueError('Invalid extraction options')
+    if type(start_page) is not int or start_page<1 or type(max_pages) is not int or not 1<=max_pages<=20 or dpi not in (150,200,250,300) or language not in ('eng','ara','fas','ara+eng','eng+ara','fas+ara'): raise ValueError('Invalid extraction options')
     from .process_guard import child_environment
     # Open non-blocking and refuse special files before reading (FIFO/device denial).
     fd=open_regular(path)
@@ -190,17 +191,17 @@ def extract(path,max_pages=20,dpi=250,language='ara+eng'):
     if len(data)>MAX_BYTES or not data.startswith(b'%PDF-'): raise ValueError('Invalid PDF or size')
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         try:
-            run=subprocess.run([sys.executable,'-m','nilefinreports.secure_pdf',str(max_pages),str(dpi),language],input=data,stdout=out,stderr=err,timeout=180,env=child_environment(),close_fds=True)
+            run=subprocess.run([sys.executable,'-m','nilefinreports.secure_pdf',str(max_pages),str(dpi),language,str(start_page)],input=data,stdout=out,stderr=err,timeout=180,env=child_environment(),close_fds=True)
         except subprocess.TimeoutExpired as exc: raise ValueError('Restricted worker timed out') from exc
         out.seek(0); payload=out.read(MAX_OUTPUT+1); err.seek(0); diagnostic=err.read(4096)
     if run.returncode or len(payload)>MAX_OUTPUT: raise ValueError('Restricted worker failed: '+diagnostic.decode('utf-8','replace')[-500:])
     try: result=json.loads(payload)
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc: raise ValueError('Malformed restricted worker output') from exc
-    return validate_response(result,hashlib.sha256(data).hexdigest(),max_pages)
+    return validate_response(result,hashlib.sha256(data).hexdigest(),max_pages,start_page)
 
 
 if __name__=='__main__':
     try:
-        result=worker(int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]); print(json.dumps(result,ensure_ascii=False))
+        result=worker(int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],int(sys.argv[4]) if len(sys.argv)>4 else 1); print(json.dumps(result,ensure_ascii=False))
     except Exception as exc:
         print(str(exc),file=sys.stderr); sys.exit(2)

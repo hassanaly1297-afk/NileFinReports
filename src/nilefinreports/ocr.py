@@ -42,10 +42,11 @@ def available_languages():
                    if re.fullmatch(r'[a-z][a-z0-9_]{1,20}',line.strip())})
 
 
-def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, hybrid=False):
+def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, hybrid=False, start_page=1):
     from .document_policy import require_trusted
     from .process_guard import child_environment
     require_trusted(trusted)
+    if type(start_page) is not int or start_page < 1: raise ValueError('Invalid starting page')
     if type(hybrid) is not bool: raise ValueError("hybrid must be boolean")
     if type(max_pages) is not int or not 1 <= max_pages <= 100:
         raise ValueError('OCR page limit: 1–100')
@@ -68,7 +69,7 @@ def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, h
         output = Path(directory) / 'result.json'
         try:
             run = subprocess.run([python, '-m', 'nilefinreports.ocr', str(path), str(output), exe,
-                                  str(max_pages), language, str(dpi), str(int(hybrid))], timeout=min(600, 40 + 55*max_pages),
+                                  str(max_pages), language, str(dpi), str(int(hybrid)), str(start_page)], timeout=min(600, 40 + 55*max_pages),
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                  check=False, env=child_environment())
         except subprocess.TimeoutExpired as exc:
@@ -80,7 +81,7 @@ def extract(path, max_pages=20, language='ara+eng', dpi=250, *, trusted=False, h
         return json.loads(output.read_text(encoding='utf-8'))
 
 
-def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
+def worker(path, output, exe, max_pages, language, dpi, hybrid=False, start_page=1):
     from .process_guard import deny_network, ocr_resource_limits
     resource_limits=ocr_resource_limits()
     network_denied=deny_network()
@@ -96,7 +97,8 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
     doc = pdfium.PdfDocument(path)
     try:
         total = len(doc)
-        for index in range(min(max_pages, total)):
+        if not 1<=start_page<=total: raise ValueError('Starting page exceeds document length')
+        for index in range(start_page-1, min(start_page-1+max_pages,total)):
             page = doc[index]
             bitmap = None
             try:
@@ -149,8 +151,8 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
     finally:
         doc.close()
     result = {**info, 'network_denied':network_denied, 'resource_limits':resource_limits, 'method': 'hybrid' if hybrid else 'tesseract_ocr', 'page_methods':methods, 'language': language, 'dpi': dpi, 'total_pages': total,
-              'pages_processed': len(texts), 'truncated': len(texts) < total,
-              'pages_without_text': [i+1 for i,t in enumerate(texts) if not t.strip()],
+              'pages_processed': len(texts), 'start_page':start_page, 'truncated': start_page!=1 or len(texts) < total,
+              'pages_without_text': [i+start_page for i,t in enumerate(texts) if not t.strip()],
               'page_texts': texts, 'candidates': rows, 'warning': 'OCR can misread numbers and column order. Verify every candidate against the original page.'}
     encoded=json.dumps(result, ensure_ascii=False).encode('utf-8')
     if len(encoded)>64*1024**2: raise ValueError('OCR output exceeds 64 MiB limit')
@@ -160,7 +162,7 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False):
 if __name__ == '__main__':
     try:
         _, source, out, binary, count, lang, resolution, *options = sys.argv
-        worker(source, out, binary, int(count), lang, int(resolution),bool(options and options[0]=='1'))
+        worker(source, out, binary, int(count), lang, int(resolution),bool(options and options[0]=='1'),int(options[1]) if len(options)>1 else 1)
     except Exception as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)

@@ -83,6 +83,32 @@ def run(archive,out,chromium=None,require_bundled_ocr=False):
                 assert 'Duplicates: 32' in page.locator('body').inner_text()
                 page.screenshot(path=str(out/'large-import-en.png'),full_page=True)
                 result['checks']['large_folder_32_files']=True
+                if require_bundled_ocr or os.environ.get('NILEFIN_FROZEN_TEST_OCR')=='1':
+                    from PIL import Image,ImageDraw,ImageFont
+                    from reportlab.lib.utils import ImageReader
+                    scan=root/'SCAN 2025 annual standalone.pdf'
+                    img=Image.new('RGB',(650,170),'white')
+                    draw=ImageDraw.Draw(img);font=ImageFont.load_default(size=46)
+                    draw.text((12,35),'Revenue 12345',font=font,fill='black')
+                    doc=canvas.Canvas(str(scan),pagesize=(325,85))
+                    for _ in range(55):
+                        doc.drawImage(ImageReader(img),0,0,width=325,height=85);doc.showPage()
+                    doc.save();img.close()
+                    page.goto(base+'/home?lang=en')
+                    form=page.locator('form[action="/research/upload"]').filter(has=page.locator('input[type=file]:not([webkitdirectory])'))
+                    form.locator('input[type=file]').set_input_files(str(scan))
+                    form.get_by_role('button',name='Import reports').click()
+                    page.goto(base+'/research/report?id='+hashlib.sha256(scan.read_bytes()).hexdigest()+'&lang=en')
+                    extract=page.locator('form[action="/research/extract"]')
+                    extract.locator('select[name=mode]').select_option('ocr')
+                    extract.locator('select[name=language]').select_option('eng')
+                    extract.locator('input[name=confirmed]').check()
+                    extract.get_by_role('button').click(timeout=240000)
+                    page.get_by_text('1–55 / 55',exact=False).wait_for(timeout=240000)
+                    assert page.get_by_role('link',name='55',exact=True).count()>0
+                    assert '12345' in page.locator('body').inner_text()
+                    page.screenshot(path=str(out/'ocr-55-pages.png'),full_page=False)
+                    result['checks']['hybrid_full_55_scanned_pages']=True
                 page.goto(base+'/home?lang=en');page.screenshot(path=str(out/'home-en.png'),full_page=True)
                 page.set_viewport_size({'width':390,'height':844})
                 assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth+1')

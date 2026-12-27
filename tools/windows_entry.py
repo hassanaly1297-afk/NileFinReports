@@ -8,9 +8,9 @@ def dispatch(argv=None):
         from nilefinreports.ocr import worker
         try:
             source,out,binary,count,lang,dpi,*options=args[2:]
-            if len(options)>1 or options and options[0] not in ('0','1'):
+            if len(options)>2 or options and options[0] not in ('0','1'):
                 raise ValueError('Invalid OCR hybrid flag')
-            worker(source,out,binary,int(count),lang,int(dpi),bool(options and options[0]=='1'))
+            worker(source,out,binary,int(count),lang,int(dpi),bool(options and options[0]=='1'),*([int(options[1])] if len(options)>1 else []))
         except Exception as exc:
             print(str(exc),file=sys.stderr);return 2
         return 0

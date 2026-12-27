@@ -7,7 +7,7 @@ from pathlib import Path
 from . import analysis, collection, core, panel
 
 FIELDS = panel.FIELDS
-MAX_CANDIDATES = 1000
+MAX_CANDIDATES = 10000
 FIELD_AR = {'assets':'إجمالي الأصول','liabilities':'إجمالي الالتزامات','equity':'حقوق الملكية','current_assets':'الأصول المتداولة','current_liabilities':'الالتزامات المتداولة','revenue':'الإيرادات','net_income':'صافي الربح','gross_profit':'مجمل الربح','cost_of_sales':'تكلفة المبيعات','operating_cash_flow':'التدفقات التشغيلية','investing_cash_flow':'التدفقات الاستثمارية','financing_cash_flow':'التدفقات التمويلية','opening_cash':'النقدية أول الفترة','closing_cash':'النقدية آخر الفترة','dividends':'توزيعات الأرباح','retained_earnings':'الأرباح المحتجزة','prior_assets':'أصول أول الفترة','prior_equity':'حقوق الملكية أول الفترة'}
 
 
@@ -41,21 +41,20 @@ def extract(con,digest,root,mode,confirmed,language='ara+eng',max_pages=None,sta
     document(con,digest)
     if mode not in ('text','ocr','restricted') or confirmed is not True:
         raise ValueError('Select an extraction method and confirm the source/trust boundary')
-    if start_page<1 or (max_pages is not None and not 1<=max_pages<=500): raise ValueError('Choose a valid page range (up to 500 pages)')
-    if mode!='text' and start_page!=1: raise ValueError('OCR and restricted mode currently start at page 1; use native text for other ranges')
-    if mode!='text' and max_pages is None: raise ValueError('For OCR choose a page count (up to 100; restricted Linux up to 20)')
+    from . import page_batches
+    if start_page<1 or (max_pages is not None and not 1<=max_pages<=page_batches.MAX_PAGES): raise ValueError('Choose a valid page range (up to 2000 pages)')
     raw=collection.fetch_local(con,digest,root)
     if len(raw)>25_000_000: raise ValueError('Extraction limited to 25 MB; use a reviewed page subset')
     with tempfile.TemporaryDirectory(prefix='nilefin-report-') as temp:
         path=Path(temp)/'report.pdf';path.write_bytes(raw)
         if mode=='text':
-            result=analysis.extract_pdf(path,max_pages,trusted=True,start_page=start_page)
+            result=page_batches.run(lambda start,n: analysis.extract_pdf(path,n,trusted=True,start_page=start),digest,start_page,max_pages)
         elif mode=='ocr':
             from . import ocr
-            result=ocr.extract(path,max_pages,language,200,trusted=True,hybrid=True)
+            result=page_batches.run(lambda start,n: ocr.extract(path,n,language,200,trusted=True,hybrid=True,start_page=start),digest,start_page,max_pages)
         else:
             from . import secure_pdf
-            result=secure_pdf.extract(path,max_pages,200,language)
+            result=page_batches.run(lambda start,n: secure_pdf.extract(path,n,200,language,start_page=start),digest,start_page,max_pages)
     if result['sha256']!=digest: raise ValueError('Extraction fingerprint mismatch')
     rows=result['candidates']
     # Store bounded, literal evidence, not automatically selected figures.
@@ -178,7 +177,7 @@ def render_document(con,digest,root,token,lang,params=''):
     common=hidden('id',digest)+hidden('return_query',params)
     title=tr('Report workspace','مساحة التقرير')
     companies=[('',tr('Select company','اختر الشركة'))]+[(r['ticker'],r['ticker']+' · '+r['name_ar' if ar else 'name_en']) for r in con.execute('SELECT * FROM companies ORDER BY ticker')]
-    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[(k,k) for k in core.TYPES],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],('annual' if row['frequency']=='annual_candidate' else row['frequency']))
+    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[('standalone',tr('Standalone','مستقلة')),('consolidated',tr('Consolidated','مجمعة'))],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],('annual' if row['frequency']=='annual_candidate' else row['frequency']))
     from .report_library import suggested_symbol
     hints={suggested_symbol(r[0]) for r in con.execute('SELECT relative_path FROM local_locations WHERE sha256=?',(digest,))}-{''}
     hint=next(iter(hints)) if len(hints)==1 and not row['ticker'] else ''
@@ -194,9 +193,10 @@ def render_document(con,digest,root,token,lang,params=''):
         body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser","معاينة التقرير في المتصفح")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF","تنزيل التقرير الأصلي")}</a>'
     body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, enter its ticker and both names below. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأدخل رمزها واسميها أدناه. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
     methods=[('text',tr('Native PDF text (trusted files only)','النص الأصلي (ملفات موثوقة فقط)')),('ocr',tr('Hybrid text + OCR (trusted files only)','نص وOCR (ملفات موثوقة فقط)')),('restricted',tr('Restricted Linux worker','العامل المعزول على Linux'))]
-    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('start_page',tr('Starting page (native text)','صفحة البداية (النص الأصلي)'),1,'number')+field('pages',tr('Pages to read (blank = entire native text report, max 500; OCR: 1–100; restricted: 1–20)','عدد الصفحات (فارغ = كامل التقرير النصي حتى ٥٠٠؛ OCR: حتى ١٠٠؛ المعزول: حتى ٢٠)'), '', 'number',required=False)+select('language',tr('OCR language','لغة OCR'),[('ara+eng','Arabic + English'),('eng','English'),('ara','Arabic'),('fas','Persian')])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
+    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('start_page',tr('Starting page','صفحة البداية'),1,'number')+field('pages',tr('Pages to read (blank = entire report; up to 2000 per selection)','عدد الصفحات (فارغ = كامل التقرير؛ حتى ٢٠٠٠ صفحة لكل مهمة)'), '', 'number',required=False)+select('language',tr('OCR language','لغة OCR'),[('ara+eng',tr('Arabic + English','العربية والإنجليزية')),('eng',tr('English','الإنجليزية')),('ara',tr('Arabic','العربية')),('fas',tr('Persian','الفارسية'))])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
     body+='<section><h2>'+tr('3. Extract candidates','٣. استخراج القيم المرشحة')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values','استخراج مرشحات'),lang)
     e=con.execute('SELECT * FROM report_extractions WHERE sha256=?',(digest,)).fetchone()
+    rows=[]
     if e:
         rows=json.loads(e['candidates'])
         body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval","صف مرشح دون اعتماد آلي")} · {e["start_page"]}–{e["start_page"]+e["processed"]-1} / {e["pages"]} {tr("pages","صفحات")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field","البند")}</th><th>{tr("Original text","النص المستخرج")}</th><th>{tr("Possible tokens","الأرقام المرشحة")}</th></tr></thead><tbody>'
@@ -209,15 +209,23 @@ def render_document(con,digest,root,token,lang,params=''):
         body+='<p>'+tr('Select one field at a time. Compare it with the PDF, choose the correct year column, sign, currency and unit. Leaving a field absent is valid.','راجع البند والعمود والسنة والإشارة والعملة والوحدة في PDF. اترك البند غير المتوفر فارغاً.')+'</p>'
         for k in FIELDS:
             v=vals.get(k,{})
+            # Offer an unconfirmed draft only if evidence has exactly one literal
+            # decimal candidate. Multiple rows/tokens remain manual choices.
+            matching=[r for r in rows if r['field']==k]
+            draft={}
+            if not v and len(matching)==1 and len(matching[0]['tokens'])==1:
+                candidate=matching[0]['tokens'][0]
+                if re.fullmatch(r'-?[0-9]{1,30}(\.[0-9]{1,15})?',candidate):
+                    draft={'value':candidate,'page':matching[0]['page'],'note':matching[0]['line']}
             label=FIELD_AR.get(k,k) if ar else k.replace('_',' ').title()
-            fields=common+hidden('field',k)+hidden('revision',v.get('id',0))+field('value',tr('Value','القيمة'),v.get('value',''))+field('currency',tr('Currency (ISO code)','العملة'),v.get('currency',''))+select('unit',tr('Unit','الوحدة'),[(x,x) for x in panel.SCALE],v.get('unit','units'))+field('page',tr('Source page','صفحة المصدر'),v.get('page',''),'number')+field('reviewer',tr('Reviewer','المراجع'),v.get('reviewer',''))+field('note',tr('Evidence or correction reason','الدليل أو سبب التصحيح'),v.get('note',''))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Checked original','راجعت الأصل')+'</label>'
-            body+=f'<details><summary>{ESC(label)} · {ESC(v.get("value",tr("Not reviewed","غير مراجع")))}</summary>'+form('research/value',token,fields,tr('Save reviewed value','حفظ القيمة المراجعة'),lang)+'</details>'
+            fields=common+hidden('field',k)+hidden('revision',v.get('id',0))+field('value',tr('Value','القيمة'),v.get('value',draft.get('value','')))+field('currency',tr('Currency (ISO code)','العملة'),v.get('currency',''))+select('unit',tr('Unit','الوحدة'),[(x,{'units':tr('Units','وحدات'),'thousands':tr('Thousands','آلاف'),'millions':tr('Millions','ملايين')}[x]) for x in panel.SCALE],v.get('unit','units'))+field('page',tr('Source page','صفحة المصدر'),v.get('page',draft.get('page','')),'number')+field('reviewer',tr('Reviewer','المراجع'),v.get('reviewer',''))+field('note',tr('Evidence or correction reason','الدليل أو سبب التصحيح'),v.get('note',draft.get('note','')))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Checked original','راجعت الأصل')+'</label>'
+            body+=f'<details><summary>{ESC(label)} · {ESC(v.get("value",tr("Unconfirmed candidate","قيمة مرشحة غير معتمدة") if draft else tr("Not reviewed","غير مراجع")))}</summary>'+form('research/value',token,fields,tr('Save reviewed value','حفظ القيمة المراجعة'),lang)+'</details>'
         if vals:
             contexts={(v['currency'],v['unit']) for v in vals.values()}
             if len(contexts)==1:body+=ratio_table(analysis.ratios({k:v['value'] for k,v in vals.items()}),lang)
             else:body+='<p class="notice">'+tr('Conflicting units or currencies; reconcile before calculating.','العملات أو الوحدات غير متوافقة. راجعها قبل الحساب.')+'</p>'
     else:body+='<p>'+tr('Confirm annual report identity first.','أكد هوية التقرير السنوي أولاً.')+'</p>'
-    body+='</section><section><h2>'+tr('5. Review history','٥. سجل المراجعة')+'</h2><div class="scroll"><table><thead><tr><th>Field / البند</th><th>Value / القيمة</th><th>Page / الصفحة</th><th>Reviewer / المراجع</th><th>Note / الدليل</th><th>Date / التاريخ</th></tr></thead><tbody>'
+    body+='</section><section><h2>'+tr('5. Review history','٥. سجل المراجعة')+'</h2><div class="scroll"><table><thead><tr>'+''.join('<th>'+tr(en,ar_label)+'</th>' for en,ar_label in [('Field','البند'),('Value','القيمة'),('Page','الصفحة'),('Reviewer','المراجع'),('Note','الدليل'),('Date','التاريخ')])+'</tr></thead><tbody>'
     for r in con.execute('SELECT * FROM report_transcriptions WHERE sha256=? ORDER BY id DESC LIMIT 200',(digest,)):
         body+='<tr>'+''.join('<td>'+ESC(r[k])+'</td>' for k in ('field','value','page','reviewer','note','recorded_at'))+'</tr>'
     body+='</tbody></table></div></section>'
