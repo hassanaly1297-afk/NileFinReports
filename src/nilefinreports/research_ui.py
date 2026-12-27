@@ -150,7 +150,7 @@ def ratio_table(result, lang):
 def shell(title,lang,body,back='/catalog'):
     from .dashboard import ESC,STYLE
     ar=lang=='ar'
-    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{ESC(title)}</title><style>{STYLE}</style><header><h1>{ESC(title)}</h1><nav><a href="/?lang={lang}">{"الرئيسية" if ar else "Home"}</a> · <a href="{ESC(back)}">{"رجوع إلى التقارير" if ar else "Back to reports"}</a> · <a href="/research/panel?lang={lang}">{"التحليل البحثي" if ar else "Research panel"}</a></nav></header><main>{body}</main></html>'
+    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{ESC(title)}</title><style>{STYLE}</style><header><h1>{ESC(title)}</h1><nav><a href="/home?lang={lang}">{"الرئيسية" if ar else "Home"}</a> · <a href="{ESC(back)}">{"رجوع إلى التقارير" if ar else "Back to reports"}</a> · <a href="/research/panel?lang={lang}">{"التحليل البحثي" if ar else "Research panel"}</a></nav></header><main>{body}</main></html>'
 
 
 def render_document(con,digest,root,token,lang,params=''):
@@ -161,12 +161,21 @@ def render_document(con,digest,root,token,lang,params=''):
     common=hidden('id',digest)+hidden('return_query',params)
     title=tr('Report workspace','مساحة التقرير')
     companies=[('',tr('Select company','اختر الشركة'))]+[(r['ticker'],r['ticker']+' · '+r['name_ar' if ar else 'name_en']) for r in con.execute('SELECT * FROM companies ORDER BY ticker')]
-    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[(k,k) for k in core.TYPES],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],row['frequency'])
+    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[(k,k) for k in core.TYPES],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],('annual' if row['frequency']=='annual_candidate' else row['frequency']))
+    from .report_library import suggested_symbol
+    hints={suggested_symbol(r[0]) for r in con.execute('SELECT relative_path FROM local_locations WHERE sha256=?',(digest,))}-{''}
+    hint=next(iter(hints)) if len(hints)==1 and not row['ticker'] else ''
+    review+=field('new_ticker',tr('New company ticker (if not listed)','رمز شركة جديدة (إن لم تكن بالقائمة)'),hint,required=False)+field('new_ar',tr('New Arabic name','اسم الشركة بالعربية'),required=False)+field('new_en',tr('New English name','اسم الشركة بالإنجليزية'),required=False)
     review+=field('reviewer',tr('Reviewer','المراجع'))+field('note',tr('Identity evidence','دليل هوية التقرير'))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I checked the original title, period and scope','راجعت العنوان والفترة والنوع في المستند الأصلي')+'</label>'
     body=f'<section><h2>{tr("1. Original report","١. التقرير الأصلي")}</h2><p>SHA-256: <small>{digest}</small></p><p>{tr("Identity status","حالة الهوية")}: {ESC(row["status"])}</p>'
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_intake'").fetchone():
+        for item in con.execute('SELECT original_name,source,added_at FROM report_intake WHERE sha256=?',(digest,)):
+            body+='<p>'+ESC(item['original_name'])+' · '+ESC(item['added_at'])
+            if item['source']:body+=' · <a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(item['source']))+'">'+tr('Source link','رابط المصدر')+'</a>'
+            body+='</p>'
     if root:
         body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser","معاينة التقرير في المتصفح")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF","تنزيل التقرير الأصلي")}</a>'
-    body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, add it in the registry first. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأضفها إلى السجل أولاً. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
+    body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, enter its ticker and both names below. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأدخل رمزها واسميها أدناه. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
     methods=[('text',tr('Native PDF text (trusted files only)','النص الأصلي (ملفات موثوقة فقط)')),('ocr',tr('Hybrid text + OCR (trusted files only)','نص وOCR (ملفات موثوقة فقط)')),('restricted',tr('Restricted Linux worker','العامل المعزول على Linux'))]
     ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('pages',tr('First pages (1–20)','أول صفحات (١–٢٠)'),10,'number')+select('language',tr('OCR language','لغة OCR'),[('ara+eng','Arabic + English'),('eng','English'),('ara','Arabic'),('fas','Persian')])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
     body+='<section><h2>'+tr('3. Extract candidates','٣. استخراج القيم المرشحة')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values','استخراج مرشحات'),lang)

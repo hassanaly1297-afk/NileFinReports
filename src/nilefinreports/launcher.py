@@ -119,7 +119,7 @@ def main(directory=None):
                 temp.replace(config)
                 select_button.configure(state='disabled');clear_button.configure(state='disabled')
                 status.set('Running / يعمل: '+address)
-            webbrowser.open(service.url+'/catalog')
+            webbrowser.open(service.url+'/home')
         except (ValueError,OSError) as exc:
             if service:service.stop();service=None
             status.set(str(exc));messagebox.showerror('NileFinReports',str(exc))

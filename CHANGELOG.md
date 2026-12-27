@@ -1,5 +1,10 @@
 ## 2.0.0rc16 — Local report-to-panel research workflow (candidate)
 
+## 2.0.0rc17 — workspace acceptance candidate
+
+- Local browser PDF intake, persistent opt-in folder scanning, missing-company registration during identity review, candidate slot counts, direct public PDF intake, and Excel/CSV upload.
+- See [acceptance scope and limitations](docs/RC17_ACCEPTANCE.md). Stable release and new platform acceptance are pending.
+
 - Add explicit report-folder selection and a local GUI launcher with workspace
   locking, port contention recovery and orderly stop/restart.
 - Link catalog PDF fingerprints to identity review, bounded native/OCR candidate

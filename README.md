@@ -115,3 +115,7 @@ nilefin research-panel reviewed-packets.json panel.xlsx --format xlsx
 Open http://127.0.0.1:8765/catalog?lang=en. Search by ticker/name, year and statement type; select a local PDF or source link and export filtered registers. A filename, hash match or OCR candidate is **not** an authenticity decision. Work with a private database copy. No cloud transfer; default scan checks file headers and content hashes without parsing; restricted Linux OCR remains optional. See [research workflow](docs/RESEARCH_CATALOG.md) for schemas and limits.
 
 Trusted OCR reports actual OS resource-limit support; macOS may report unavailable caps and Windows has no POSIX resource limits. Do not process untrusted PDFs with this mode. The restricted Linux workflow remains separate.
+
+## RC17 workspace candidate
+
+The launcher opens the local workspace home for PDF import, folder indexing, report review, online source intake and Excel batch analysis. See [scope and upgrade notes](docs/RC17_ACCEPTANCE.md). RC17 is not yet a Stable release.

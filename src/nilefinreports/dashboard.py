@@ -112,8 +112,10 @@ def render_cells(rows,token,lang):
 
 
 def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None):
-    from . import collection, catalog_view
+    from . import collection, catalog_view, report_library
     root=collection.checked_root(local_root) if local_root is not None else None
+    managed=report_library.managed_root(db)
+    roots=(root,managed)
     # Keep post results in a small per-server cache. IDs, not financial values, go in URLs.
     results=OrderedDict()
     result_lock=threading.Lock()
@@ -144,20 +146,25 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             if not self.valid_host(): return self.send('Invalid host',status=403)
             try:
                 u=urlsplit(self.path); q=parse_qs(u.query,max_num_fields=32); get=lambda k,d='':q.get(k,[d])[0]
+                if u.path=='/home':
+                    lang=get('lang','en')
+                    if lang not in ('ar','en'):raise ValueError('Invalid language')
+                    with core.database(db) as con:
+                        return self.send(report_library.render_home(con,token,lang,root))
                 if u.path in ('/catalog','/catalog/pdf','/catalog/cases.csv','/catalog/local.csv'):
                     lang=get('lang','en'); params={k:get(k) for k in ('q','year','kind','status','frequency','page')}
                     if lang not in ('ar','en'):raise ValueError('Invalid language')
                     with core.database(db) as con:
                         if u.path=='/catalog/pdf':
-                            if root is None:return self.send('Local root not configured',status=403)
-                            data=collection.fetch_local(con,get('id'),root)
+                            active=report_library.root_for(con,get('id'),roots)
+                            data=collection.fetch_local(con,get('id'),active)
                             if get('view')=='inline':return self.send(data,'application/pdf',inline='financial-report.pdf')
                             return self.send(data,'application/pdf',download='financial-report.pdf')
                         if u.path=='/catalog':
                             params['page']=params['page'] or '1'
                             with result_lock: report=results.get(get('result'))
                             message=report[1] if report and report[0]=='scan' else ''
-                            return self.send(catalog_view.render(con,token,lang,root,params,message,global_enabled=global_db is not None,review_enabled=review_db is not None))
+                            return self.send(catalog_view.render(con,token,lang,root,params,message,managed=managed,authorized=report_library.authorized_roots(con,roots),global_enabled=global_db is not None,review_enabled=review_db is not None))
                         cases,local=catalog_view.filtered(con,*(params[k] for k in ('q','year','kind','status','frequency')))
                         if u.path=='/catalog/cases.csv':return self.send(collection.csv_text(cases,collection.CASE_FIELDS+('name_ar','name_en')),'text/csv; charset=utf-8',download='research-cases.csv')
                         return self.send(collection.csv_text(local,('sha256','bytes','ticker','year','statement_type','frequency','status','relative_path','review_note')),'text/csv; charset=utf-8',download='local-index.csv')
@@ -166,9 +173,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     if lang not in ('ar','en'):raise ValueError('Invalid language')
                     with core.database(db) as con:
                         if u.path=='/research/report':
-                            if root is None:return self.send('Local root not configured',status=403)
+                            active=report_library.root_for(con,get('id'),roots)
                             params=urlencode({k:get(k) for k in ('q','year','kind','status','frequency','page','lang')})
-                            return self.send(research_ui.render_document(con,get('id'),root,token,lang,params))
+                            return self.send(research_ui.render_document(con,get('id'),active,token,lang,params))
                         if u.path=='/research/panel':return self.send(research_ui.render_panel(con,lang))
                         if u.path=='/research/panel.xlsx':return self.send(research_ui.export_panel(con,'xlsx'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='research-panel.xlsx')
                         if u.path=='/research/evidence.csv':return self.send(research_ui.export_panel(con,'csv'),'text/csv; charset=utf-8',download='research-evidence.csv')
@@ -184,26 +191,29 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         if u.path=='/research/batch':
                             ar=lang=='ar'
                             body='<section><p>'+('نزّل القالب وأدخل القيم المالية المراجعة. انسخ العناوين والصفوف من Excel والصقها هنا. لا تدخل بيانات غير متوافقة.' if ar else 'Download the template, enter your reviewed figures, then copy the headers and rows from Excel and paste them here. Keep currency, units and periods consistent.')+'</p><p><a href="/research/batch-template.xlsx">Excel template / قالب Excel</a></p>'+form('research/batch',token,'<label>CSV / Excel TSV<textarea name="data" required></textarea></label><label><input type="checkbox" name="confirmed" value="yes" required> Reviewed inputs / بيانات مراجعة</label>','Calculate / حساب',lang)+'</section>'
+                            body+=f'<section><form action="/research/batch-upload" method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{token}"><input type="hidden" name="lang" value="{lang}"><label>Excel / CSV<input type="file" name="files" accept=".xlsx,.csv" required></label><label><input type="checkbox" name="confirmed" value="yes" required> Trusted workbook and reviewed inputs / ملف موثوق وقيم مراجعة</label><button>Import and calculate / استيراد وحساب</button></form></section>'
                             return self.send(research_ui.shell('النسب الجماعية' if ar else 'Batch ratios',lang,body))
                         if u.path=='/research/batch-template.xlsx':return self.send(batch.workbook(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='financial-ratios-template.xlsx')
-                        if u.path in ('/research/batch-result','/research/batch-result.xlsx'):
+                        if u.path in ('/research/batch-result','/research/batch-result.xlsx','/research/batch-result.csv'):
                             rid=get('result')
                             with result_lock:item=results.get(rid)
                             if not item or item[0]!='batch':return self.send('Result expired; calculate again',status=404)
+                            if u.path.endswith('.csv'):return self.send(collection.csv_text(item[1],batch.RESULT),'text/csv; charset=utf-8',download='batch-ratios.csv')
                             if u.path.endswith('.xlsx'):return self.send(batch.workbook(item[1]),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='batch-ratios.xlsx')
-                            body=f'<section><p>{len(item[1])} cases / حالة</p><a href="/research/batch-result.xlsx?result={rid}">Download Excel / تنزيل Excel</a></section>'
+                            body=f'<section><p>{len(item[1])} cases / حالة</p><a href="/research/batch-result.xlsx?result={rid}">Download Excel / تنزيل Excel</a> · <a href="/research/batch-result.csv?result={rid}">CSV</a></section>'
                             for row in item[1][:50]:
                                 body+=f'<section><h2>{ESC(row["ticker"])} · {row["year"]} · {ESC(row["statement_type"])} · {ESC(row["currency"])}</h2>'+research_ui.ratio_table(row,lang)+'</section>'
                             return self.send(research_ui.shell('النسب الجماعية' if lang=='ar' else 'Batch ratios',lang,body))
                         if u.path=='/research/search':
                             ar=lang=='ar';body='<section><p>'+('ضع رابط صفحة الإفصاحات أو علاقات المستثمرين العامة. يتم الاتصال بالموقع بعد تأكيدك فقط. الناتج روابط مرشحة وليست تقارير مؤكدة.' if ar else 'Enter a public investor-relations or disclosure page. The site is contacted only after you confirm; results are candidate links, not authenticated reports.')+'</p>'+form('research/search',token,field('source','Public disclosure page / صفحة الإفصاحات','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> Contact this public site / الاتصال بالموقع</label>','Find links / البحث عن الروابط',lang)+'</section>'
+                            body+='<section><h2>Download a PDF / تنزيل تقرير PDF</h2>'+form('research/download',token,field('source','Direct PDF URL / رابط PDF مباشر','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> I authorize this public request / أوافق على الاتصال بالمصدر</label>','Download and import / تنزيل واستيراد',lang)+'</section>'
                             return self.send(research_ui.shell('البحث في المصادر' if ar else 'Online report sources',lang,body))
                         if u.path=='/research/search-result':
                             with result_lock:item=results.get(get('result'))
                             if not item or item[0]!='search':return self.send('Result expired; search again',status=404)
                             body='<section><p>Candidate links / روابط مرشحة</p><table><thead><tr><th>Label / العنوان</th><th>Link / الرابط</th></tr></thead><tbody>'
                             for row in item[1]:
-                                body+='<tr><td>'+ESC(row['label'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">'+ESC(row['url'])+'</a></td></tr>'
+                                body+='<tr><td>'+ESC(row['label'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">'+ESC(row['url'])+'</a>'+form('research/download',token,'<input type="hidden" name="source" value="'+ESC(row['url'])+'"><label><input type="checkbox" name="confirmed" value="yes" required> Confirm / تأكيد</label>','Download PDF / تنزيل',lang)+'</td></tr>'
                             body+='</tbody></table></section>'
                             return self.send(research_ui.shell('روابط مرشحة' if lang=='ar' else 'Candidate links',lang,body))
                         if u.path=='/research/template.xlsx':return self.send(research_ui.template(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',download='financial-facts-template.xlsx')
@@ -266,10 +276,16 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     return self.send('Invalid body framing', status=400)
                 origin=self.headers.get('Origin')
                 if origin and origin not in (f'http://127.0.0.1:{port}',f'http://localhost:{port}'): return self.send('Invalid origin',status=403)
-                if self.headers.get_content_type()!='application/x-www-form-urlencoded': raise ValueError('Invalid content type')
                 size=int(self.headers.get('Content-Length','0'))
-                if not 0<size<=64000: raise ValueError('Invalid form size')
-                q=parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True,max_num_fields=48); get=lambda k,d='':q.get(k,[d])[0]
+                files=[]
+                if self.headers.get_content_type()=='multipart/form-data' and self.path in ('/research/upload','/research/batch-upload'):
+                    if not 0<size<=report_library.MAX_UPLOAD:raise ValueError('Upload exceeds 50 MB')
+                    q,files=report_library.multipart(self.headers['Content-Type'],self.rfile.read(size))
+                elif self.headers.get_content_type()=='application/x-www-form-urlencoded':
+                    if not 0<size<=64000:raise ValueError('Invalid form size')
+                    q=parse_qs(self.rfile.read(size).decode('utf-8'),keep_blank_values=True,max_num_fields=48)
+                else:raise ValueError('Invalid content type')
+                get=lambda k,d='':q.get(k,[d])[0]
                 if any(len(values) != 1 for values in q.values()):
                     raise ValueError('Repeated form field')
                 if not secrets.compare_digest(get('csrf').encode('utf-8'),token.encode('utf-8')): return self.send('Invalid token',status=403)
@@ -283,6 +299,33 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     self.send_response(303);self.send_header('Location','/cells?lang=ar' if lang == 'ar' else '/cells?lang=en');self.end_headers();return
                 lang=get('lang','en')
                 if lang not in ('ar','en'):raise ValueError('Invalid language')
+                if self.path in ('/research/upload','/research/download'):
+                    if self.path.endswith('download'):
+                        if get('confirmed')!='yes':raise ValueError('Confirm public site access')
+                        from .network import Collector
+                        final,_,data=Collector().fetch(get('source'),limit=25_000_000)
+                        from urllib.parse import unquote
+                        name=Path(unquote(urlsplit(final).path)).name
+                        if not name.lower().endswith('.pdf'):name='downloaded-report.pdf'
+                        files=[(name,data)]
+                    else:final=''
+                    if not files:raise ValueError('Select PDF files')
+                    with core.database(db) as con:
+                        for name,data in files:
+                            digest=report_library.import_pdf(con,managed,name,data,final)
+                    if len(files)==1:return self.redirect('/research/report?'+urlencode({'id':digest,'lang':lang}))
+                    rid=remember(('scan',f'Imported {len(files)} files / تم استيراد {len(files)} ملفات'))
+                    return self.redirect('/catalog?'+urlencode({'lang':lang,'result':rid}))
+                if self.path=='/research/batch-upload':
+                    if get('confirmed')!='yes' or len(files)!=1:raise ValueError('Select one trusted workbook and confirm reviewed inputs')
+                    from tempfile import TemporaryDirectory
+                    suffix=Path(files[0][0]).suffix.lower()
+                    if suffix not in ('.csv','.xlsx'):raise ValueError('Select CSV or XLSX')
+                    with TemporaryDirectory() as tmp:
+                        path=Path(tmp)/('batch'+suffix);path.write_bytes(files[0][1])
+                        rows=batch.from_file(path,trusted=True)
+                    rid=remember(('batch',rows))
+                    return self.redirect('/research/batch-result?'+urlencode({'result':rid,'lang':lang}))
                 if self.path=='/research/batch':
                     if get('confirmed')!='yes':raise ValueError('Confirm reviewed inputs')
                     rid=remember(('batch',batch.from_text(get('data'))))
@@ -294,12 +337,20 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     if len(rows)>500:raise ValueError('Too many links; choose a more specific page')
                     rid=remember(('search',rows))
                     return self.redirect('/research/search-result?'+urlencode({'result':rid,'lang':lang}))
-                if self.path=='/catalog/scan':
-                    if root is None:return self.send('Local root not configured',status=403)
+                if self.path in ('/catalog/scan','/research/folder'):
+                    if self.path=='/research/folder':
+                        if get('confirmed')!='yes':raise ValueError('Confirm access to this local directory')
+                        if not Path(get('folder')).is_absolute():raise ValueError('Enter the full local folder path')
+                        scan_root=collection.checked_root(get('folder'))
+                    else:scan_root=root
+                    if scan_root is None:return self.send('Local root not configured',status=403)
                     if not scan_lock.acquire(blocking=False):return self.send('A scan is already running; wait for completion',status=409)
                     try:
                         with core.database(db) as con:
-                            result=collection.scan(con,root,limit=2500)
+                            if self.path=='/research/folder':
+                                report_library.authorized_roots(con,roots)
+                                con.execute('INSERT OR IGNORE INTO report_folders VALUES (?,?)',(str(scan_root),collection.now()))
+                            result=collection.scan(con,scan_root,limit=collection.MAX_FILES)
                     finally:scan_lock.release()
                     counts=result['counts']
                     labels={'new_documents':'New PDFs / ملفات جديدة','duplicate_content':'Duplicates / مكررة','unchanged':'Unchanged / دون تغيير','unresolved_identity':'Needs identity review / تحتاج مراجعة','skipped':'Skipped / متخطاة','new_locations':'New locations / مسارات جديدة','changed_location':'Changed / متغيرة','limit_reached':'Limit reached / تم بلوغ الحد'}
@@ -310,18 +361,23 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     params={k:prior.get(k,[''])[0] for k in ('q','year','kind','status','frequency','page')}
                     return self.redirect('/catalog?'+urlencode({**params,'lang':lang,'result':rid}))
                 if self.path in ('/research/identity','/research/extract','/research/value'):
-                    if root is None:return self.send('Local root not configured',status=403)
                     digest=get('id')
                     with core.database(db) as con:
                         research_ui.document(con,digest)
+                        active=report_library.root_for(con,digest,roots)
                         if self.path=='/research/identity':
                             if get('confirmed')!='yes':raise ValueError('Confirm the original report')
-                            collection.fetch_local(con,digest,root)
-                            collection.decide(con,digest,get('ticker'),get('year'),get('kind'),get('frequency'),'reviewed',get('reviewer'),get('note'))
+                            collection.fetch_local(con,digest,active)
+                            ticker=get('ticker')
+                            if not ticker and get('new_ticker'):
+                                ticker=core.ticker(get('new_ticker'))
+                                if con.execute('SELECT 1 FROM companies WHERE ticker=?',(ticker,)).fetchone():raise ValueError('Company already exists; select it from the registry')
+                                core.add_company(con,ticker,get('new_ar'),get('new_en'))
+                            collection.decide(con,digest,ticker,get('year'),get('kind'),get('frequency'),'reviewed',get('reviewer'),get('note'))
                         elif self.path=='/research/extract':
-                            research_ui.extract(con,digest,root,get('mode'),get('confirmed')=='yes',get('language'),int(get('pages')))
+                            research_ui.extract(con,digest,active,get('mode'),get('confirmed')=='yes',get('language'),int(get('pages')))
                         else:
-                            collection.fetch_local(con,digest,root)
+                            collection.fetch_local(con,digest,active)
                             research_ui.save_value(con,digest,get('field'),get('value'),get('currency'),get('unit'),int(get('page')),get('reviewer'),get('note'),get('confirmed')=='yes',int(get('revision')))
                     # Preserve only named catalog filters, never accept a redirect destination.
                     prior=parse_qs(get('return_query'),max_num_fields=10)

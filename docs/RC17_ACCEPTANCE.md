@@ -1,0 +1,17 @@
+# RC17 workspace acceptance candidate
+
+This continuation starts from RC16 and the existing Git history. It is not a Stable release.
+
+## New user-facing workflow
+- Launcher opens the bilingual workspace home. Existing registry routes remain available.
+- Add one or multiple PDF copies (30 files/50 MB request, 25 MB per PDF) or explicitly authorize a local directory and scan its subdirectories in place. No original is modified. Authorized folders survive restart. Scans are bounded and repeated files are detected by SHA-256.
+- Candidate annual slots are shown separately from registered research slots. Parenthesized ticker hints are unverified. A researcher can register a missing company during identity review; both names, period, scope and original-document evidence are required.
+- The local collection appears ahead of the historical registry. Preview and download are separate. The existing explicit OCR/transcription/ratio/export workflow remains intact.
+- Public disclosure-page link discovery and direct PDF intake use the existing pinned public-IP collector, robots checks, redirect and byte limits. The user must explicitly confirm network access. Imported PDFs remain candidates, not authenticated reports.
+- XLSX/CSV upload and batch calculation from the browser: use the template and confirm trusted workbook/reviewed input. Results are downloadable as XLSX/CSV.
+
+## Current boundaries
+PDF page rendering is trusted-only unless the existing restricted Linux worker is selected. A PDF header/end marker is an intake check, not malware detection or document authentication. No new automatic OCR approval. Do not interpret index counts or filename hints as verified financial records. The direct network collector cannot access environments that deny direct DNS/public routes; do not disable security checks. Use the public site and manually import a permitted file instead. No company/year search engine, authenticated site connector, download resume, full research project manager, or new advanced valuation modules are claimed here.
+
+## Upgrade
+Stop the old launcher and copy the workspace directory as a backup before updating. Use the same workspace directory after installation. New tables are additive (report_intake, report_folders). Imported reports stay in imported-reports next to the registry database. All original local PDF paths remain unchanged. This release candidate needs cross-platform CI and Windows user acceptance before public release.

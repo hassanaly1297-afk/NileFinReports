@@ -76,3 +76,7 @@ nilefin --db data/EGX100_RESEARCH.sqlite dashboard --port 8765 --local-root "D:\
 
 [الإصدارات](https://github.com/hassanaly1297-afk/NileFinReports/releases) · [موقع التوثيق ودليل الاستخدام](https://hassanaly1297-afk.github.io/NileFinReports/)
 
+
+## الإصدار المرشح RC17
+
+تفتح نافذة التشغيل صفحة العمل الرئيسية لاستيراد ملفات PDF وفهرسة المجلدات ومراجعة الهوية والبحث في المصادر وتحليل Excel. لا تعتمد الأرقام المستخرجة آليًا. راجع [حدود الإصدار والتحديث](docs/RC17_ACCEPTANCE.md). الإصدار ليس Stable.
