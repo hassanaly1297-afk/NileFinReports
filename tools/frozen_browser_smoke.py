@@ -8,7 +8,7 @@ from urllib.request import build_opener,ProxyHandler
 from reportlab.pdfgen import canvas
 from playwright.sync_api import sync_playwright
 
-def run(archive,out,chromium=None):
+def run(archive,out,chromium=None,require_bundled_ocr=False):
     archive=Path(archive).resolve();out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True)
     result={'archive_sha256':hashlib.sha256(archive.read_bytes()).hexdigest(),'scope':'Extracted frozen executable; actual browser, synthetic PDF; not native desktop UI','checks':{}}
     with tempfile.TemporaryDirectory(prefix='nfr-frozen-') as td:
@@ -43,6 +43,19 @@ def run(archive,out,chromium=None):
         reports=root/'تقارير';reports.mkdir();pdf=reports/'TEST 2025 annual standalone.pdf'
         c=canvas.Canvas(str(pdf));c.drawString(50,750,'Total assets 1000');c.save()
         digest=hashlib.sha256(pdf.read_bytes()).hexdigest()
+        if require_bundled_ocr:
+            assert (exe.parent/'ocr'/'tesseract.exe').is_file()
+            for lang in ('eng','ara','fas','osd'):
+                assert (exe.parent/'ocr'/'tessdata'/f'{lang}.traineddata').is_file()
+            output=root/'ocr.json'
+            run=subprocess.run([str(exe),'ocr-pdf',str(pdf),'--max-pages','1','--language','eng',
+                '--dpi','200','--trusted-document','--output',str(output)],cwd=root,env=env,
+                capture_output=True,timeout=120)
+            (out/'frozen-ocr.log').write_bytes(run.stdout+run.stderr)
+            assert run.returncode==0 and output.is_file(),run.stderr.decode('utf-8','replace')
+            ocr=json.loads(output.read_text(encoding='utf-8'))
+            assert ocr['pages_processed']==1 and '1000' in ocr['page_texts'][0]
+            result['checks']['bundled_ocr_eng']=True
         proc=start()
         try:
             with sync_playwright() as pw:
@@ -74,5 +87,5 @@ def run(archive,out,chromium=None):
     print(json.dumps(result,indent=2))
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('archive');p.add_argument('--output',required=True);p.add_argument('--chromium')
-    a=p.parse_args();run(a.archive,a.output,a.chromium)
+    p=argparse.ArgumentParser();p.add_argument('archive');p.add_argument('--output',required=True);p.add_argument('--chromium');p.add_argument('--require-bundled-ocr',action='store_true')
+    a=p.parse_args();run(a.archive,a.output,a.chromium,a.require_bundled_ocr)

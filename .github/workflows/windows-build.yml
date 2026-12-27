@@ -18,6 +18,22 @@ jobs:
           python-version: '3.12'
       - shell: pwsh
         run: ./BUILD_WINDOWS_EXE.ps1
+      - name: Bundle OCR runtime for candidate testing
+        shell: pwsh
+        run: |
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'OCR dependency installation failed' }
+          $src = Join-Path $env:ProgramFiles 'Tesseract-OCR'
+          if (!(Test-Path "$src/tesseract.exe")) { throw 'OCR executable missing' }
+          $dest = Join-Path $PWD 'dist/NileFinReports/ocr'
+          Copy-Item $src $dest -Recurse
+          New-Item -ItemType Directory -Force "$dest/tessdata" | Out-Null
+          foreach ($lang in @('eng','ara','fas','osd')) {
+            Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -OutFile "$dest/tessdata/$lang.traineddata"
+          }
+          Invoke-WebRequest "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/LICENSE" -OutFile "$dest/tessdata/LICENSE"
+          & "$dest/tesseract.exe" --tessdata-dir "$dest/tessdata" --list-langs
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled OCR diagnostics failed' }
       - name: Package user-facing entry point
         run: python tools/portable_package.py dist/NileFinReports portable/NileFinReports-Windows-Candidate windows
       - name: Install browser test harness
@@ -25,7 +41,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install chromium
       - name: Test the extracted frozen archive
-        run: python tools/frozen_browser_smoke.py portable/NileFinReports-Windows-Candidate.zip --output portable-evidence
+        run: python tools/frozen_browser_smoke.py portable/NileFinReports-Windows-Candidate.zip --output portable-evidence --require-bundled-ocr
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Windows-portable-unsigned
