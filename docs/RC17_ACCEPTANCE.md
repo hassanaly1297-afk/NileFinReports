@@ -18,3 +18,10 @@ Stop the old launcher and copy the workspace directory as a backup before updati
 
 ## Security gate (27 December 2026)
 The first RC17 branch security run reported CVE-2026-150312 in pypdf 6.21.4 and CVE-2026-137940 in Pillow 13.0.0. The PDF dependency floor was raised to 7.2 (tested locally with 7.4.2). The Pillow advisory had no fixed version reported; downgrading to 12.3.0 would reintroduce other advisories. The release remains blocked pending a verified fix and clean security workflow. Do not process untrusted files in trusted mode.
+
+## RC17 continuation — 28 December 2026
+- Browser directory chooser accepts a selected folder and preserves the relative path as provenance. Nested folders may be excluded; for large directories use in-place indexing (no copying). The browser upload remains bounded to 30 entries and 50 MB total, including non-PDF entries.
+- Each file has an independent outcome (imported, already indexed, failed, skipped). Different names for identical bytes retain provenance while reusing an unchanged managed copy. The original files are not moved, renamed or deleted.
+- Saved-source search supports company name/ticker, year and scope. These are local registry links, explicitly not live Internet search results. Existing disclosure-page discovery and direct download remain opt-in.
+- Linux local test suite: 492 passed, one warning, combined coverage displayed as 84%. Installed-wheel Chromium test: Arabic directory selection, nested path, one authentic PDF, duplicate and malformed entry, preview byte equality and restart passed. The malformed entry was intentionally synthetic.
+- Previous RC17 commit's hosted matrix: five jobs passed (three Ubuntu, two Windows), two macOS jobs cancelled. Security runtime audit failed on Pillow CVE-2026-137940; scanner-security passed. No security warning is suppressed and no Stable release is authorized while this advisory remains unresolved.

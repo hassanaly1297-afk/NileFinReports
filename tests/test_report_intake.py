@@ -98,3 +98,36 @@ def test_authorized_folder_from_home_persists(tmp_path):
         assert urlopen(base+'/catalog/pdf?id='+hashlib.sha256(before).hexdigest()).read()==before
         assert pdf.read_bytes()==before
     finally:svc.stop()
+
+def test_folder_partial_success_and_duplicate_alias(tmp_path):
+    svc=WorkspaceServer(tmp_path/'ws',port=0);base=svc.start()
+    try:
+        home=urlopen(base+'/home').read().decode()
+        assert 'webkitdirectory' in home
+        token=re.search(r'name="csrf" value="([a-f0-9]+)"',home).group(1)
+        raw=fixture()
+        data,headers=multipart(token,[('Reports/2025/Company annual standalone.pdf',raw),
+            ('Reports/other.pdf',raw),('Reports/broken.pdf',b'not pdf'),
+            ('../escape.pdf',raw)],{'folder_picker':'yes','recursive':'yes'})
+        with urlopen(Request(base+'/research/upload',data=data,headers=headers)) as response:
+            body=response.read().decode()
+            assert 'Imported: 1' in body and 'Already indexed: 1' in body and 'Failed: 2' in body
+        with core.database(tmp_path/'ws'/'reports.sqlite') as con:
+            assert con.execute('SELECT count(*) FROM local_locations').fetchone()[0]==1
+            assert con.execute('SELECT year FROM local_documents').fetchone()[0]==2025
+            assert con.execute('SELECT count(*) FROM report_intake').fetchone()[0]==2
+        assert len(list((tmp_path/'ws'/'imported-reports').rglob('*.pdf')))==1
+        data,headers=multipart(token,[('Reports/2025/extra.pdf',raw)],{'folder_picker':'yes'})
+        with urlopen(Request(base+'/research/upload',data=data,headers=headers)) as response:
+            assert 'Skipped: 1' in response.read().decode()
+    finally:svc.stop()
+
+def test_saved_sources_search(tmp_path):
+    db=tmp_path/'registry.sqlite'
+    with core.database(db) as con:
+        core.add_company(con,'TEST','شركة اختبار','Test Company')
+        core.add_report(con,'TEST','2025','standalone','https://example.com/a.pdf','test')
+        core.add_report(con,'TEST','2024','consolidated','https://example.com/b.pdf','test')
+        assert len(report_library.registered_sources(con,'شركة', '2025','standalone'))==1
+        assert not report_library.registered_sources(con,'TEST','2025','consolidated')
+        assert not report_library.registered_sources(con,'other')

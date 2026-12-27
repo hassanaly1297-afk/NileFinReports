@@ -172,6 +172,10 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     lang=get('lang','en')
                     if lang not in ('ar','en'):raise ValueError('Invalid language')
                     with core.database(db) as con:
+                        if u.path=='/research/import-result':
+                            with result_lock:item=results.get(get('result'))
+                            if not item or item[0]!='intake':return self.send('Result expired; open the catalog',status=404)
+                            return self.send(report_library.render_outcomes(item[1],lang))
                         if u.path=='/research/report':
                             active=report_library.root_for(con,get('id'),roots)
                             params=urlencode({k:get(k) for k in ('q','year','kind','status','frequency','page','lang')})
@@ -207,7 +211,15 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         if u.path=='/research/search':
                             ar=lang=='ar';body='<section><p>'+('ضع رابط صفحة الإفصاحات أو علاقات المستثمرين العامة. يتم الاتصال بالموقع بعد تأكيدك فقط. الناتج روابط مرشحة وليست تقارير مؤكدة.' if ar else 'Enter a public investor-relations or disclosure page. The site is contacted only after you confirm; results are candidate links, not authenticated reports.')+'</p>'+form('research/search',token,field('source','Public disclosure page / صفحة الإفصاحات','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> Contact this public site / الاتصال بالموقع</label>','Find links / البحث عن الروابط',lang)+'</section>'
                             body+='<section><h2>Download a PDF / تنزيل تقرير PDF</h2>'+form('research/download',token,field('source','Direct PDF URL / رابط PDF مباشر','','url')+'<label><input type="checkbox" name="confirmed" value="yes" required> I authorize this public request / أوافق على الاتصال بالمصدر</label>','Download and import / تنزيل واستيراد',lang)+'</section>'
+                            body+='<section><h2>Search saved source links / البحث في روابط المصادر المحفوظة</h2><form action="/research/saved-sources"><input type="hidden" name="lang" value="'+lang+'">'+field('q','Company name or ticker / الشركة أو الرمز',required=False)+field('year','Year / السنة',kind='number',required=False)+select('kind','Scope / النوع',[('','All / الكل'),('standalone','Standalone / مستقلة'),('consolidated','Consolidated / مجمعة')])+'<button>Search saved links / بحث</button></form></section>'
                             return self.send(research_ui.shell('البحث في المصادر' if ar else 'Online report sources',lang,body))
+                        if u.path=='/research/saved-sources':
+                            rows=report_library.registered_sources(con,get('q'),get('year'),get('kind'))
+                            body='<section><p>Saved registry links only, not live web results / روابط السجل فقط وليست نتائج بحث مباشر · '+str(len(rows))+'</p><div class="scroll"><table><thead><tr><th>Company / الشركة</th><th>Year / السنة</th><th>Scope / النوع</th><th>Source / المصدر</th></tr></thead><tbody>'
+                            for row in rows:
+                                body+='<tr><td>'+ESC(row['ticker']+' · '+row['name_ar' if lang=='ar' else 'name_en'])+'</td><td>'+str(row['year'])+'</td><td>'+ESC(row['statement_type'])+'</td><td><a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(row['url']))+'">Open source / فتح المصدر</a>'+form('research/download',token,'<input type="hidden" name="source" value="'+ESC(row['url'])+'"><label><input type="checkbox" name="confirmed" value="yes" required> Confirm / تأكيد</label>','Download if PDF / تنزيل إن كان PDF',lang)+'</td></tr>'
+                            body+='</tbody></table></div><p><a href="/research/search?lang='+lang+'">Back to search / العودة للبحث</a></p></section>'
+                            return self.send(research_ui.shell('Saved source links / روابط المصادر المحفوظة',lang,body))
                         if u.path=='/research/search-result':
                             with result_lock:item=results.get(get('result'))
                             if not item or item[0]!='search':return self.send('Result expired; search again',status=404)
@@ -311,11 +323,14 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     else:final=''
                     if not files:raise ValueError('Select PDF files')
                     with core.database(db) as con:
-                        for name,data in files:
-                            digest=report_library.import_pdf(con,managed,name,data,final)
-                    if len(files)==1:return self.redirect('/research/report?'+urlencode({'id':digest,'lang':lang}))
-                    rid=remember(('scan',f'Imported {len(files)} files / تم استيراد {len(files)} ملفات'))
-                    return self.redirect('/catalog?'+urlencode({'lang':lang,'result':rid}))
+                        outcomes=report_library.import_batch(con,managed,files,final,
+                            recursive=get('folder_picker')!='yes' or get('recursive')=='yes')
+                    if len(files)==1 and get('folder_picker')!='yes':
+                        if outcomes[0][2]:
+                            return self.redirect('/research/report?'+urlencode({'id':outcomes[0][2],'lang':lang}))
+                        raise ValueError(outcomes[0][3] or 'PDF not imported')
+                    rid=remember(('intake',outcomes))
+                    return self.redirect('/research/import-result?'+urlencode({'lang':lang,'result':rid}))
                 if self.path=='/research/batch-upload':
                     if get('confirmed')!='yes' or len(files)!=1:raise ValueError('Select one trusted workbook and confirm reviewed inputs')
                     from tempfile import TemporaryDirectory
