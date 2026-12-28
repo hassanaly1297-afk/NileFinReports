@@ -238,6 +238,38 @@ def import_cases(con,path):
             counts['imported']+=1
     return dict(counts)
 
+def create_project_cases(con,name,tickers,years,scopes):
+    """Create a named, bounded research inventory without asserting evidence.
+
+    Re-running a project is idempotent; existing decisions and evidence survive.
+    The caller must explicitly enter a project name and registered companies.
+    """
+    schema(con)
+    name=str(name).strip()
+    if not name or len(name)>100 or any(ord(c)<32 for c in name):
+        raise ValueError('Project name required (maximum 100 characters)')
+    symbols=sorted({core.ticker(t) for t in tickers})
+    periods=sorted({core.year_value(y) for y in years})
+    kinds=sorted({core.statement_type(k) for k in scopes})
+    total=len(symbols)*len(periods)*len(kinds)
+    if not 1<=total<=10000:
+        raise ValueError('Select between 1 and 10000 research cases')
+    registered={r[0] for r in con.execute('SELECT ticker FROM companies')}
+    if not set(symbols)<=registered:
+        raise ValueError('Every company must be registered first')
+    snapshot='project:'+name
+    created=0
+    for symbol in symbols:
+        for year in periods:
+            for kind in kinds:
+                result=con.execute("""INSERT OR IGNORE INTO research_cases
+                    (ticker,year,statement_type,historical_status,latest_status,url,
+                    relative_path,sha256,evidence,snapshot)
+                    VALUES (?,?,?,'missing','missing','','','','',?)""",
+                    (symbol,year,kind,snapshot))
+                created+=result.rowcount
+    return {'snapshot':snapshot,'created':created,'unchanged':total-created,'total':total}
+
 def research_rows(con):
     schema(con)
     cases=[dict(r) for r in con.execute('SELECT * FROM research_cases ORDER BY ticker,year,statement_type,snapshot')]

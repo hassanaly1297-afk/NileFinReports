@@ -1,7 +1,7 @@
 """Regressions for scanned financial-cell amounts and public documentation."""
 from pathlib import Path
 import pytest
-from PIL import Image
+from nilefinreports.raster import Raster
 from nilefinreports.cell_pdf import unsigned_cell
 
 
@@ -29,7 +29,7 @@ def test_strict_unsigned_crop(first, second, wanted):
             self.tokens = iter((first, second))
         def read(self, image):
             return [[{"text": token} for token in next(self.tokens)]]
-    with Image.new("RGB", (40, 20), "white") as image:
+    with Raster.new("RGB", (40, 20), "white") as image:
         assert unsigned_cell(Engine(), image) == wanted
 
 
@@ -68,6 +68,6 @@ def test_raw_line_grouped_candidate(tokens, wanted):
         def read(self, image):
             return [[{"text": word} for word in tokens]]
     e=Engine()
-    with Image.new("RGB", (40,20), "white") as img:
+    with Raster.new("RGB", (40,20), "white") as img:
         assert grouped_cell(e,img)==wanted
     assert e.lib.modes==[13,7]

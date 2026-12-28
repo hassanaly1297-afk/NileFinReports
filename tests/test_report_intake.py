@@ -4,7 +4,7 @@ import re
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from urllib.parse import urlencode
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 from openpyxl import load_workbook
 from nilefinreports import core, collection, report_library, batch
 from nilefinreports.launcher import WorkspaceServer

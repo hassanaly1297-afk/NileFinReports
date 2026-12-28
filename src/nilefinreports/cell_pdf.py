@@ -26,7 +26,7 @@ def worker(regions,dpi,previews=False):
     resource.setrlimit(resource.RLIMIT_FSIZE,(MAX_OUTPUT,MAX_OUTPUT))
     model=GlyphRecognizer()
     # Load OCR and prime the image/numpy operations before filtering system calls.
-    from PIL import Image, ImageOps
+    from .raster import Raster, bounded_scale
     tess=Tess('fas+ara')
     tess.lib.TessBaseAPISetPageSegMode(tess.handle,7)
     # Never erase punctuation or letters: that can turn a negative, decimal,
@@ -34,7 +34,7 @@ def worker(regions,dpi,previews=False):
     english=Tess('eng')
     english.lib.TessBaseAPISetPageSegMode(english.handle,7)
     # Do not whitelist away punctuation or letters; strict numeric grammar below.
-    with Image.new('RGB',(40,20),'white') as blank:
+    with Raster.new('RGB',(40,20),'white') as blank:
         model.read(blank);tess.read(blank)
         unsigned_cell(tess,blank);grouped_cell(tess,blank);english_cell(english,blank)
     for fd in os.listdir('/proc/self/fd'):
@@ -52,9 +52,9 @@ def worker(regions,dpi,previews=False):
             try:
                 w,h=page.get_size(); scale=dpi/72
                 if not 0<w*h*scale**2<=16_000_000:raise ValueError('Page exceeds pixel budget')
-                bitmap=page.render(scale=scale)
+                bitmap=page.render(scale=bounded_scale(w,h,scale))
                 try:
-                    image=bitmap.to_pil()
+                    image=Raster.from_bitmap(bitmap)
                     try:
                         if previews:
                             page_previews[str(p)]=raster(image,600,850)
@@ -76,11 +76,11 @@ def english_cell(engine,image):
     """Independent English-language candidate from a padded, enlarged cell.
     A malformed/ambiguous token is withheld. Never approve or pick by reference.
     """
-    from PIL import Image, ImageOps
-    with ImageOps.grayscale(image) as gray:
+    from .raster import Raster
+    with Raster.coerce(image).gray() as gray:
         factor=2 if gray.width<=900 and gray.height<=150 else 1
-        with gray.resize((gray.width*factor,gray.height*factor),Image.Resampling.LANCZOS) as enlarged:
-            with ImageOps.expand(enlarged,border=12,fill=255) as padded:
+        with gray.resize((gray.width*factor,gray.height*factor)) as enlarged:
+            with enlarged.expand(border=12,fill=255) as padded:
                 groups=engine.read(padded)
     tokens=[word['text'] for row in groups for word in row]
     if len(tokens)!=1:return None
@@ -111,12 +111,12 @@ def unsigned_cell(engine,image):
         value=token.replace(',','')
         return value if len(value)<=18 else invalid
 
-    from PIL import Image, ImageOps
+    from .raster import Raster
     original=parse(engine.read(image))
-    with ImageOps.grayscale(image) as gray:
+    with Raster.coerce(image).gray() as gray:
         factor=2 if gray.width<=900 and gray.height<=150 else 1
-        with gray.resize((gray.width*factor,gray.height*factor),Image.Resampling.LANCZOS) as enlarged:
-            with ImageOps.expand(enlarged,border=12,fill=255) as padded:
+        with gray.resize((gray.width*factor,gray.height*factor)) as enlarged:
+            with enlarged.expand(border=12,fill=255) as padded:
                 alternative=parse(engine.read(padded))
     if original is invalid or alternative is invalid:return None
     if original is not None and alternative is not None and original!=alternative:
@@ -133,13 +133,13 @@ def grouped_cell(engine,image):
     """
     import re
     from .analysis import normalize
-    from PIL import Image, ImageOps
+    from .raster import Raster
     engine.lib.TessBaseAPISetPageSegMode(engine.handle,13)
     try:
-        with ImageOps.grayscale(image) as gray:
+        with Raster.coerce(image).gray() as gray:
             factor=3 if gray.width<=600 and gray.height<=100 else 1
-            with gray.resize((gray.width*factor,gray.height*factor),Image.Resampling.BICUBIC) as enlarged:
-                with ImageOps.expand(enlarged,border=30,fill=255) as padded:
+            with gray.resize((gray.width*factor,gray.height*factor)) as enlarged:
+                with enlarged.expand(border=30,fill=255) as padded:
                     groups=engine.read(padded)
     finally:
         engine.lib.TessBaseAPISetPageSegMode(engine.handle,7)

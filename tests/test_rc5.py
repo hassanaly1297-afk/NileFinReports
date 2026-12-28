@@ -32,7 +32,7 @@ print(json.dumps(results))'''
 
 @pytest.mark.skipif(not LINUX or not shutil.which('tesseract') or not ctypes.util.find_library('tesseract'),reason='Restricted OCR requirements unavailable')
 def test_secure_ocr_legacy_fixture():
-    pytest.importorskip('pypdfium2'); pytest.importorskip('PIL')
+    pytest.importorskip('pypdfium2')
     langs=subprocess.check_output(['tesseract','--list-langs'],text=True).splitlines()
     if not {'eng','ara','fas'}.issubset(langs): pytest.skip('Language packs unavailable')
     r=secure_pdf.extract(FIX/'synthetic_scan.pdf',2,250,'eng+ara')
@@ -44,8 +44,8 @@ def test_secure_ocr_legacy_fixture():
 
 @pytest.mark.skipif(not LINUX or not ctypes.util.find_library('tesseract'),reason='Restricted OCR requirements unavailable')
 def test_secure_native_and_corrupt(tmp_path):
-    pytest.importorskip('pypdfium2'); pytest.importorskip('PIL'); pytest.importorskip('reportlab')
-    from reportlab.pdfgen import canvas
+    pytest.importorskip('pypdfium2')
+    from nilefinreports import pdfwriter as canvas
     path=tmp_path/'native.pdf'; c=canvas.Canvas(str(path)); c.drawString(50,750,'Total assets 1000'); c.save()
     r=secure_pdf.extract(path,1,200,'eng')
     assert r['page_methods']==['native_text'] and r['candidates'][0]['number_tokens']==['1000']
@@ -73,8 +73,8 @@ def test_numeric_cell(raw,expected):
     assert numeric_cell(raw)==expected
 
 def test_table_actual_cells(tmp_path):
-    pytest.importorskip('pdfplumber');pytest.importorskip('reportlab')
-    from reportlab.pdfgen import canvas
+    pytest.importorskip('pypdfium2')
+    from nilefinreports import pdfwriter as canvas
     from nilefinreports.tables import extract
     p=tmp_path/'table.pdf';c=canvas.Canvas(str(p))
     for x in (50,220,390): c.line(x,650,x,720)

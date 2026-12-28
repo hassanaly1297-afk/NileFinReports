@@ -5,7 +5,7 @@ import zipfile
 from .globaldb import FIELDS
 
 
-def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"value"}), input_sheet=None, allowed_sheets=()):
+def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"value"}), input_sheet=None, allowed_sheets=(), column_aliases=None, alternative_input_sheet=None, alternative_allowed_sheets=()):
     if trusted is not True:
         raise ValueError('XLSX parsing requires --trusted-document; use CSV for untrusted input')
     p=Path(path)
@@ -41,6 +41,8 @@ def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"valu
             # Only the canonical raw-data sheet is read; calculated output
             # sheets are never trusted as inputs.
             sheet=book[input_sheet]
+        elif alternative_input_sheet and alternative_input_sheet in book.sheetnames and set(book.sheetnames)<=set(alternative_allowed_sheets):
+            sheet=book[alternative_input_sheet]
         else:
             raise ValueError('Use exactly one worksheet with canonical fact columns or an exported batch workbook')
         if sheet.max_row is None or sheet.max_column is None or sheet.max_row>100001 or sheet.max_column!=len(columns):
@@ -50,6 +52,10 @@ def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"valu
         it=sheet.iter_rows()
         header=next(it,())
         cols=[c.value for c in header]
+        # Only an explicitly supplied complete alias schema is accepted. Never
+        # mix canonical and translated columns or silently drop duplicate keys.
+        if column_aliases and len(cols)==len(columns) and set(cols)==set(column_aliases):
+            cols=[column_aliases[c] for c in cols]
         if len(cols)!=len(columns) or set(cols)!=set(columns):
             raise ValueError('XLSX headers must match the canonical CSV schema')
         for i,cells in enumerate(it,2):

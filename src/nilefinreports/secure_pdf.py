@@ -56,8 +56,9 @@ class Tess:
         if self.lib.TessBaseAPIInit3(self.handle,None,lang.encode()):
             self.close(); raise RuntimeError('Tesseract language data unavailable')
         self.lib.TessBaseAPISetPageSegMode(self.handle,6)
-    def read(self,image):
+    def read(self,image,*,psm=None):
         from .recognition import parse_tsv
+        if psm is not None:self.lib.TessBaseAPISetPageSegMode(self.handle,psm)
         rgb=image.convert('RGB'); w,h=rgb.size
         data=ctypes.create_string_buffer(rgb.tobytes()); rgb.close()
         self.lib.TessBaseAPISetImage(self.handle,data,w,h,3,w*3)
@@ -74,26 +75,31 @@ def worker(max_pages,dpi,lang,start_page=1):
     import codecs
     for encoding in ('utf-16-le','utf-16-be','utf-8','latin-1'): codecs.lookup(encoding)
     import pypdfium2 as pdfium
-    from PIL import Image, ImageOps
-    from .recognition import combine_groups
-    from .analysis import candidates
+    os.environ['OPENBLAS_NUM_THREADS']='1'
+    os.environ['OMP_NUM_THREADS']='1'
+    from .raster import Raster, bounded_scale
+    from .recognition import combine_groups, chart_ocr_candidates
+    from .layout_extraction import pdfium_candidates
     # All imports and model initialisation precede reading untrusted bytes.
     os.environ['OMP_THREAD_LIMIT']='1'
-    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
-    resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
-    resource.setrlimit(resource.RLIMIT_CPU,(120,120))
+    # Preserve tighter sandbox/runner limits; never attempt to relax them.
+    from .process_guard import cap_resource
+    cap_resource(resource.RLIMIT_CORE,0)
+    cap_resource(resource.RLIMIT_AS,2*1024**3)
+    cap_resource(resource.RLIMIT_CPU,120)
     tess=Tess(lang)
     alternate=Tess('fas+ara') if 'ara' in lang and lang!='fas+ara' else None
     # Probe installed library and Python code paths before disabling opens.
-    with Image.new('RGB',(16,16),'white') as img:
+    with Raster.new('RGB',(16,16),'white') as img:
         tess.read(img)
+        tess.read(img,psm=11);tess.lib.TessBaseAPISetPageSegMode(tess.handle,6)
         if alternate: alternate.read(img)
     # The worker owns only its input/output/error descriptors. Close any other inherited handles.
     for fd in os.listdir('/proc/self/fd'):
         if int(fd)>2:
             try: os.close(int(fd))
             except OSError: pass
-    resource.setrlimit(resource.RLIMIT_FSIZE,(MAX_OUTPUT,MAX_OUTPUT))
+    cap_resource(resource.RLIMIT_FSIZE,MAX_OUTPUT)
     restrict()
     data=sys.stdin.buffer.read(MAX_BYTES+1)
     if len(data)>MAX_BYTES or not data.startswith(b'%PDF-'): raise ValueError('Invalid PDF or size')
@@ -106,21 +112,22 @@ def worker(max_pages,dpi,lang,start_page=1):
             page=doc[i]
             try:
                 tpage=page.get_textpage()
-                try: native=tpage.get_text_range()
+                try:
+                    native=tpage.get_text_range()
+                    found=pdfium_candidates(tpage) if len(native)<=200000 else []
                 finally: tpage.close()
                 if len(native)>200000: raise ValueError('Page text exceeds budget')
-                found=candidates([native])
                 if found:
                     methods.append('native_text'); texts.append(native[:200000]); rows.extend({**r,'page':i+1,'sha256':digest} for r in found); continue
                 w,h=page.get_size(); scale=dpi/72
                 if not 0<w*h*scale**2<=16_000_000: raise ValueError('Page exceeds pixel budget')
-                bitmap=page.render(scale=scale)
+                bitmap=page.render(scale=bounded_scale(w,h,scale))
                 try:
-                    image=bitmap.to_pil()
+                    image=Raster.from_bitmap(bitmap)
                     try:
                         groups=tess.read(image); other=[]; iw,ih=image.size
                         if alternate:
-                            scaled=ImageOps.autocontrast(image.convert('L')).resize((max(1,int(iw*.8)),max(1,int(ih*.8))),Image.Resampling.LANCZOS)
+                            scaled=image.autocontrast().resize((max(1,int(iw*.8)),max(1,int(ih*.8))))
                             try:
                                 other=alternate.read(scaled); aw,ah=scaled.size
                                 for group in other:
@@ -128,6 +135,9 @@ def worker(max_pages,dpi,lang,start_page=1):
                                         word['bbox']=[round(v*d) for v,d in zip(word['bbox'],(iw/aw,ih/ah,iw/aw,ih/ah))]
                             finally: scaled.close()
                         text,found=combine_groups(groups,other,lang,iw,ih)
+                        try:
+                            found.extend(chart_ocr_candidates(None,None,lang,iw,ih,raster=image,primary=groups,read_strip=lambda r:tess.read(r,psm=11)))
+                        finally:tess.lib.TessBaseAPISetPageSegMode(tess.handle,6)
                     finally: image.close()
                 finally: bitmap.close()
                 methods.append('ocr'); texts.append(text)
@@ -160,7 +170,7 @@ def validate_response(result,digest,max_pages,start_page=1):
         raise ValueError('Invalid worker response')
     total=result.get('total_pages');count=result.get('pages_processed')
     texts=result.get('page_texts');methods=result.get('page_methods');rows=result.get('candidates')
-    if type(total) is not int or type(count) is not int or not 0<=count<=min(total-start_page+1,max_pages) or result.get("start_page",1)!=start_page: raise ValueError('Invalid worker page count')
+    if type(total) is not int or type(count) is not int or total<start_page or count!=min(total-start_page+1,max_pages) or result.get("start_page",1)!=start_page: raise ValueError('Invalid worker page count')
     if not isinstance(texts,list) or len(texts)!=count or any(not isinstance(t,str) for t in texts) or sum(map(len,texts))>4_000_000:
         raise ValueError('Invalid worker text')
     if not isinstance(methods,list) or len(methods)!=count or any(m not in ('native_text','ocr') for m in methods): raise ValueError('Invalid worker methods')

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [rc17-workspace-acceptance]
-    paths: ['tools/live_financial_acceptance.py', '.github/workflows/live-acceptance.yml', 'src/nilefinreports/network.py']
+    paths: ['tools/live_financial_acceptance.py', '.github/workflows/live-acceptance.yml', 'src/nilefinreports/**']
 permissions:
   contents: read
 jobs:

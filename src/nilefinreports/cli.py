@@ -15,6 +15,9 @@ def main(argv=None):
     sub.add_parser('init')
     a=sub.add_parser('workspace'); a.add_argument('directory'); a.add_argument('--demo',action='store_true'); a.add_argument('--init-only',action='store_true'); a.add_argument('--port',type=int,default=8765); a.add_argument('--local-root',help='Authorize an explicitly selected report folder')
     a=sub.add_parser('copy-db',help='Verified backup or restore into a new file'); a.add_argument('source'); a.add_argument('destination'); a.add_argument('--kind',choices=('registry','global','review'),required=True)
+    for cmd in ('backup-workspace','restore-workspace'):
+        a=sub.add_parser(cmd,help='Offline verified workspace copy; destination must not exist');a.add_argument('source');a.add_argument('destination')
+    a=sub.add_parser('verify-workspace-backup');a.add_argument('source')
     for cmd in ('import-companies','import-reports','export-csv','inspect-pdf'):
         sub.add_parser(cmd).add_argument('path')
     a=sub.add_parser('add-company'); a.add_argument('ticker'); a.add_argument('name_ar'); a.add_argument('name_en')
@@ -66,6 +69,7 @@ def main(argv=None):
     a=sub.add_parser('global-export'); a.add_argument('path')
     a=sub.add_parser('global-analytics-export',help='Verified read-only DuckDB/Parquet snapshot'); a.add_argument('path'); a.add_argument('--format',choices=('duckdb','parquet'),required=True)
     a=sub.add_parser('global-html'); a.add_argument('path'); a.add_argument('--lang',choices=('en','ar'),default='en'); a.add_argument('--entity',default=''); a.add_argument('--concept',default='')
+    a=sub.add_parser('financial-models',help='Extended financial models from explicitly reviewed JSON');a.add_argument('path')
     a=sub.add_parser('advanced-ratios'); a.add_argument('path')
     a=sub.add_parser('earnings-quality'); a.add_argument('path'); a.add_argument('--method',choices=('modified-jones','persistence'),required=True)
     a=sub.add_parser('valuation'); a.add_argument('path'); a.add_argument('--method',choices=('cashflows','wacc','dcf','changes'),required=True)
@@ -85,6 +89,11 @@ def main(argv=None):
     args=p.parse_args(argv)
     try:
         cmd=args.command
+        if cmd=='financial-models':
+            from .financial_models import analyze
+            with Path(args.path).open('rb') as stream:raw=stream.read(1000001)
+            if len(raw)>1000000:raise ValueError('Financial model input exceeds 1 MB')
+            print(json.dumps(analyze(**json.loads(raw)),ensure_ascii=False,indent=2));return 0
         if cmd=='batch-ratios':
             from . import batch
             count=batch.export(batch.from_file(args.path,args.trusted_document),args.destination)
@@ -106,11 +115,17 @@ def main(argv=None):
             from . import panel
             if Path(args.path).stat().st_size>50_000_000:raise ValueError('Packet input exceeds 50 MB')
             print(json.dumps(panel.export(panel.build(json.loads(Path(args.path).read_text(encoding='utf-8-sig'))),args.destination,args.format),ensure_ascii=False));return 0
+        if cmd in ('backup-workspace','restore-workspace','verify-workspace-backup'):
+            from . import workspace_backup as wb
+            result=wb.backup(args.source,args.destination) if cmd=='backup-workspace' else wb.restore(args.source,args.destination) if cmd=='restore-workspace' else wb.verify(args.source)
+            print(json.dumps(result,ensure_ascii=False,indent=2));return 0
         if cmd=='workspace':
             from .workspace import prepare
-            paths=prepare(args.directory,args.demo)
-            if args.init_only: print(json.dumps(paths,ensure_ascii=False,indent=2))
-            else: serve(paths['registry'],args.port,paths['global'],paths['review'],args.local_root)
+            from .launcher import workspace_lock
+            with workspace_lock(Path(args.directory).expanduser().resolve()):
+                paths=prepare(args.directory,args.demo)
+                if args.init_only: print(json.dumps(paths,ensure_ascii=False,indent=2))
+                else: serve(paths['registry'],args.port,paths['global'],paths['review'],args.local_root)
             return 0
         if cmd=='copy-db':
             from .workspace import copy_verified

@@ -87,6 +87,7 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False, start_page
     network_denied=deny_network()
     import pypdfium2 as pdfium
     from .recognition import recognize
+    from .raster import Raster, bounded_scale
     from .core import inspect_pdf
     info = inspect_pdf(path)
     if not info['pdf_header']:
@@ -104,11 +105,11 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False, start_page
             try:
                 w, h = page.get_size()
                 if hybrid:
-                    from .analysis import candidates
+                    from .layout_extraction import pdfium_candidates
                     textpage=page.get_textpage()
                     try:
                         native=textpage.get_text_range()
-                        found=candidates([native]) if len(native)<=200000 else []
+                        found=pdfium_candidates(textpage) if len(native)<=200000 else []
                         if found:
                             texts.append(native); methods.append('native_text')
                             for row in found:
@@ -133,14 +134,11 @@ def worker(path, output, exe, max_pages, language, dpi, hybrid=False, start_page
                 scale = dpi / 72
                 if not 0 < w*h*scale**2 <= 16_000_000:
                     raise ValueError(f'Page {index+1} exceeds OCR pixel limit')
-                bitmap = page.render(scale=scale)
-                image = bitmap.to_pil()
-                try:
-                    png = Path(output).parent / 'page.png'
-                    image.save(png)
-                finally:
-                    image.close()
-                text, found = recognize(exe, png, language, int(w*scale+0.9999), int(h*scale+0.9999))
+                bitmap = page.render(scale=bounded_scale(w,h,scale))
+                image = Raster.from_bitmap(bitmap)
+                png = Path(output).parent / 'page.ppm'
+                image.save_pnm(png)
+                text, found = recognize(exe, png, language, image.width, image.height, raster=image)
                 texts.append(text); methods.append('ocr')
                 for row in found:
                     rows.append({**row, 'page': index+1, 'sha256': info['sha256']})

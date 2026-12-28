@@ -55,7 +55,7 @@ nilefin workspace my-demo --demo
 
 Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. The demo includes a synthetic registry and 176 public SEC numeric records across four issuers. `--demo` requires a fresh workspace; restart with `nilefin workspace my-demo` (without `--demo`). To start an empty personal workspace instead, use `nilefin workspace my-research`. No historic SEC ZIPs, private data or API credentials are required. The workspace contains separate `reports.sqlite`, `global.sqlite` and `cell-reviews.sqlite` files. Keep them separate. Use `--init-only` to create databases without serving, and `--port 8766` if the default port is occupied.
 
-Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
+Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required. OCR uses PDFium-rendered pixel buffers and bounded NumPy transforms; all declared installation extras are Pillow-free.
 
 For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc16-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument; opens a graphical launcher). Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 

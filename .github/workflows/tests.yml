@@ -36,9 +36,22 @@ jobs:
           if (!(Test-Path "$bin\tesseract.exe")) { throw 'Tesseract executable not found' }
           $data = Join-Path $env:RUNNER_TEMP 'nilefin-tessdata'
           New-Item -ItemType Directory -Force $data | Out-Null
+          $hashes = @{
+            eng = '7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2'
+            ara = 'e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729'
+            fas = 'db1c0a91208aff00d3cf1ed2c1d23f76419afd5f024688b4f71adc3f2ce4a505'
+          }
           foreach ($lang in @('eng','ara','fas')) {
-            Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 3 -TimeoutSec 90 "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata" -OutFile "$data\$lang.traineddata"
-            if ((Get-Item "$data\$lang.traineddata").Length -lt 100000) { throw "Incomplete OCR language file: $lang" }
+            $target = Join-Path $data "$lang.traineddata"
+            $ok = $false
+            foreach ($url in @("https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$lang.traineddata","https://github.com/tesseract-ocr/tessdata_fast/raw/refs/tags/4.1.0/$lang.traineddata")) {
+              try {
+                Invoke-WebRequest -MaximumRetryCount 3 -RetryIntervalSec 5 -TimeoutSec 90 $url -OutFile $target
+                if ((Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant() -eq $hashes[$lang]) { $ok = $true; break }
+              } catch { Write-Warning "OCR language download endpoint failed: $lang" }
+              Remove-Item $target -ErrorAction SilentlyContinue
+            }
+            if (!$ok) { throw "OCR language integrity or download failed: $lang" }
           }
           $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "TESSDATA_PREFIX=$data" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

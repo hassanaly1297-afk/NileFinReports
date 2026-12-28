@@ -44,10 +44,10 @@ for (const form of document.querySelectorAll('form[action="/research/upload"]'))
         data.append('response','json');
         data.append('files',file,name);
         const response = await fetch(form.action,{method:'POST',body:data,credentials:'same-origin'});
-        if (!response.ok) throw Error('HTTP ' + response.status);
+        if (!response.ok) throw Error(tr('HTTP response: ', 'رمز استجابة HTTP: ') + response.status);
         [outcome] = await response.json();
-        if (!outcome) throw Error('Invalid response');
-      } catch(e) { outcome = [name,'failed','',e.message]; }
+        if (!outcome) throw Error(tr('Invalid response', 'استجابة غير صالحة'));
+      } catch(e) { outcome = [name,'failed','',e.message && e.name === 'Error' ? e.message : tr('Import request failed; check the connection.', 'فشل طلب الاستيراد؛ تحقق من الاتصال.')]; }
       const [,kind,,reason] = outcome;
       const key = ['imported','duplicate','skipped'].includes(kind) ? kind : 'failed';
       counts[key] = (counts[key] || 0) + 1;

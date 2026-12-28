@@ -12,7 +12,7 @@ SequelSEC snapshot adapter refers to [SequelSEC datasets](https://zenodo.org/rec
 
 ## Runtime components
 
-No third-party binaries or Python library code are vendored in the public repository. Optional packages are resolved by pip under their respective licenses; consult their installed distribution metadata and upstream notices. Typical components include pypdf (BSD-3-Clause), pypdfium2 (Apache-2.0/BSD terms and bundled PDFium notices), Pillow (HPND), pdfplumber (MIT), openpyxl (MIT), reportlab (BSD), defusedxml (PSF), lxml (BSD), NumPy (BSD), Tesseract and tessdata (Apache-2.0), and libseccomp (LGPL-2.1). Exact dependency metadata varies by platform/version; the local SBOM is not an exhaustive license or CVE certification. Do not redistribute compiled packages without reviewing bundled notices and licenses. OpenAI and Ollama integrations are optional; no service credentials or model weights included.
+No third-party binaries or Python library code are vendored in the public repository. Optional packages are resolved by pip under their respective licenses; consult their installed distribution metadata and upstream notices. Typical components include pypdf (BSD-3-Clause), pypdfium2 (Apache-2.0/BSD terms and bundled PDFium notices), openpyxl (MIT), defusedxml (PSF), lxml (BSD), NumPy (BSD), Tesseract and tessdata (Apache-2.0), and libseccomp (LGPL-2.1). Exact dependency metadata varies by platform/version; the local SBOM is not an exhaustive license or CVE certification. Do not redistribute compiled packages without reviewing bundled notices and licenses. OpenAI and Ollama integrations are optional; no service credentials or model weights included.
 
 ## Private data
 
@@ -20,7 +20,7 @@ The user's Egyptian EGX100 research database and source register are retained on
 
 ### Optional reviewer-guided cell OCR
 
-Uses NumPy, Pillow, PDFium, Tesseract and local system font glyphs. Font files and language models are **not** redistributed in either package. On Linux the classifier constructs temporary templates from installed Noto Arabic, Amiri, DejaVu or FreeSerif font files. Each font remains subject to its installed license (for example OFL or the applicable FreeFont/DejaVu license); the project does not relicense those components. Consult the OS package copyright files and the corresponding upstream terms before redistributing any font or trained data.
+Uses NumPy, PDFium, Tesseract and local system font glyphs. Font files and language models are **not** redistributed in either package. On Linux the classifier constructs temporary templates from installed Noto Arabic, Amiri, DejaVu or FreeSerif font files. Each font remains subject to its installed license (for example OFL or the applicable FreeFont/DejaVu license); the project does not relicense those components. Consult the OS package copyright files and the corresponding upstream terms before redistributing any font or trained data.
 
 RC8 also provides optional DuckDB analytical export (DuckDB is MIT-licensed).
 External OCR models used in local testing were obtained separately from

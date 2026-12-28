@@ -5,7 +5,7 @@ import argparse,hashlib,json,os,socket,stat,subprocess,tempfile,time
 from pathlib import Path
 from zipfile import ZipFile
 from urllib.request import build_opener,ProxyHandler
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 from playwright.sync_api import sync_playwright
 
 def run(archive,out,chromium=None,require_bundled_ocr=False):
@@ -84,16 +84,12 @@ def run(archive,out,chromium=None,require_bundled_ocr=False):
                 page.screenshot(path=str(out/'large-import-en.png'),full_page=True)
                 result['checks']['large_folder_32_files']=True
                 if require_bundled_ocr or os.environ.get('NILEFIN_FROZEN_TEST_OCR')=='1':
-                    from PIL import Image,ImageDraw,ImageFont
-                    from reportlab.lib.utils import ImageReader
+                    from pypdf import PdfReader,PdfWriter
                     scan=root/'SCAN 2025 annual standalone.pdf'
-                    img=Image.new('RGB',(650,170),'white')
-                    draw=ImageDraw.Draw(img);font=ImageFont.load_default(size=46)
-                    draw.text((12,35),'Revenue 12345',font=font,fill='black')
-                    doc=canvas.Canvas(str(scan),pagesize=(325,85))
-                    for _ in range(55):
-                        doc.drawImage(ImageReader(img),0,0,width=325,height=85);doc.showPage()
-                    doc.save();img.close()
+                    fixture=Path(__file__).resolve().parents[1]/'tests/fixtures/independent_english_scan.pdf'
+                    reader=PdfReader(fixture);writer=PdfWriter()
+                    for _ in range(55):writer.add_page(reader.pages[0])
+                    writer.write(scan)
                     page.goto(base+'/home?lang=en')
                     form=page.locator('form[action="/research/upload"]').filter(has=page.locator('input[type=file]:not([webkitdirectory])'))
                     form.locator('input[type=file]').set_input_files(str(scan))

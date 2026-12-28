@@ -5,10 +5,11 @@ import re
 import tempfile
 from pathlib import Path
 from . import analysis, collection, core, panel
+from .i18n import translator, translate, RATIOS as RATIO_LABELS, label as display_label
 
 FIELDS = panel.FIELDS
 MAX_CANDIDATES = 10000
-FIELD_AR = {'assets':'إجمالي الأصول','liabilities':'إجمالي الالتزامات','equity':'حقوق الملكية','current_assets':'الأصول المتداولة','current_liabilities':'الالتزامات المتداولة','revenue':'الإيرادات','net_income':'صافي الربح','gross_profit':'مجمل الربح','cost_of_sales':'تكلفة المبيعات','operating_cash_flow':'التدفقات التشغيلية','investing_cash_flow':'التدفقات الاستثمارية','financing_cash_flow':'التدفقات التمويلية','opening_cash':'النقدية أول الفترة','closing_cash':'النقدية آخر الفترة','dividends':'توزيعات الأرباح','retained_earnings':'الأرباح المحتجزة','prior_assets':'أصول أول الفترة','prior_equity':'حقوق الملكية أول الفترة'}
+
 
 
 def schema(con):
@@ -134,79 +135,77 @@ def packets(con, companies="", start="", end="", scope=""):
 def ratio_table(result, lang):
     from .dashboard import ESC
     from decimal import Decimal, localcontext
-    labels={
-      'current_ratio':('Current ratio','نسبة التداول'),'liabilities_to_assets':('Liabilities / assets','الالتزامات إلى الأصول'),
-      'net_margin':('Net profit margin','هامش صافي الربح'),'return_on_average_assets':('Return on average assets','العائد على متوسط الأصول'),
-      'return_on_average_equity':('Return on average equity','العائد على متوسط حقوق الملكية'),
-      'operating_cash_flow_to_net_income':('Operating cash flow / net income','التدفق التشغيلي إلى صافي الربح'),
-      'gross_margin':('Gross margin','هامش مجمل الربح'),'cash_flow_difference':('Cash flow reconciliation difference','فرق تسوية التدفقات النقدية'),
-      'balance_sheet_difference':('Balance sheet difference','فرق الميزانية')}
+    labels=RATIO_LABELS
     percent={'liabilities_to_assets','net_margin','return_on_average_assets','return_on_average_equity','gross_margin'}
     rows=[]
     for k,(en,ar) in labels.items():
         v=result.get(k)
-        if v is None:display='غير متاح — مدخلات ناقصة أو مقام صفري' if lang=='ar' else 'Unavailable — missing inputs or zero denominator'
+        if v is None:display=translate(lang,'Unavailable — missing inputs or zero denominator')
         else:
             with localcontext() as ctx:
                 ctx.prec=320
                 n=Decimal(v);display=f'{n*100:,.2f}%' if k in percent else f'{n:,.2f}'
                 if n and k.endswith('_difference') and abs(n)<Decimal('0.005'):
-                    display=format(n,'f')+' (nonzero / غير صفري)'
+                    display=format(n,'f')+' '+translate(lang,'(nonzero)')
         rows.append(f'<tr><th scope="row">{ESC(ar if lang=="ar" else en)}</th><td class="number">{ESC(display)}</td></tr>')
-    return '<table><thead><tr><th>'+('المؤشر' if lang=='ar' else 'Metric')+'</th><th>'+('النتيجة' if lang=='ar' else 'Result')+'</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
+    return '<table><thead><tr><th>'+(translate(lang,'Metric'))+'</th><th>'+(translate(lang,'Result'))+'</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
 
 
 def shell(title,lang,body,back='/catalog'):
     from .dashboard import ESC,STYLE
+    from urllib.parse import urlencode
     ar=lang=='ar'
-    tr=lambda en,a:a if ar else en
+    tr=translator(lang)
     links=[('/home','Home','الرئيسية'),('/catalog','Financial reports','التقارير المالية'),
            ('/research/search','Report discovery','البحث عن التقارير'),
-           ('/research/panel','Research panel','التحليل البحثي'),('/research/batch','Excel analysis','تحليل Excel'),
+           ('/research/panel','Research panel','التحليل البحثي'),('/research/batch','Excel analysis','تحليل Excel'),('/research/models','Advanced financial analysis','التحليل المالي المتقدم'),
            ('/','Company registry','سجل الشركات'),('/research/ocr','OCR setup','إعداد OCR')]
     nav=''.join(f'<a href="{path}?lang={lang}">{tr(en,a)}</a>' for path,en,a in links)
+    switch='en' if ar else 'ar'
+    nav+=f'<a data-locale-switch href="/home?lang={switch}">{"English" if ar else "العربية"}</a>'
+    if back=='/catalog':back='/catalog?'+urlencode({'lang':lang})
     layout='''body{background:#f5f7fa;color:#182e43}.workspace{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}.sidebar{position:sticky;top:0;height:100vh;box-sizing:border-box;background:#132e46;color:white;padding:26px 18px}.sidebar strong{font-size:21px;letter-spacing:-.4px}.sidebar nav{display:grid;gap:6px;margin-top:32px}.sidebar a{color:#edf5fa;text-decoration:none;padding:12px 10px;border-radius:8px}.sidebar a:hover,.sidebar a:focus{background:#294c64}.workspace-main{max-width:1280px;width:100%;box-sizing:border-box;margin:auto;padding:30px;min-width:0;align-self:start}.workspace-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:25px}.workspace-top h1{font-size:27px;margin:0}.workspace-top a{font-size:14px}.workspace-main section{box-shadow:0 2px 8px #15324a09;border-radius:12px;padding:20px}.workspace-main .metric{background:#fff;border:1px solid #dce6ee;min-width:140px}.workspace-main .metric strong{color:#0f6870;font-size:30px}.action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.action-grid a{display:block;padding:18px;border:1px solid #dce6ee;border-radius:10px;text-decoration:none;font-weight:600;background:#f7fafc}.action-grid a:hover{background:#e8f5f4}.upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.upload-grid form{display:grid;gap:12px;align-content:start;border:1px solid #dce6ee;padding:16px;border-radius:10px}.upload-grid input[type=file]{width:100%;background:#f7fafc;border-style:dashed;padding:18px 8px}.upload-grid button{width:100%}@media(max-width:800px){.workspace{display:block}.sidebar{position:static;height:auto;padding:15px}.sidebar nav{display:flex;flex-wrap:wrap;gap:2px;margin-top:10px}.sidebar a{padding:8px}.workspace-main{padding:12px}.workspace-top{align-items:start;flex-direction:column}.workspace-top h1{font-size:24px}}'''
-    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{ESC(title)}</title><style>{STYLE}{layout}</style><div class="workspace"><aside class="sidebar"><strong>NileFinReports</strong><nav aria-label="{tr("Workspace navigation","التنقل في مساحة العمل")}">{nav}</nav></aside><main class="workspace-main"><div class="workspace-top"><h1>{ESC(title)}</h1><a href="{ESC(back)}">{tr("Back to reports","رجوع إلى التقارير")}</a></div>{body}</main></div></html>'
+    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if ar else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{ESC(title)}</title><style>{STYLE}{layout}</style><div class="workspace"><aside class="sidebar"><strong>NileFinReports</strong><nav aria-label="{tr("Workspace navigation")}">{nav}</nav></aside><main class="workspace-main"><div class="workspace-top"><h1>{ESC(title)}</h1><a href="{ESC(back)}">{tr("Back to reports")}</a></div>{body}</main></div></html>'
 
 
 def render_document(con,digest,root,token,lang,params=''):
     from .dashboard import ESC,field,select,form
-    row=document(con,digest);ar=lang=='ar';tr=lambda en,a:a if ar else en
+    row=document(con,digest);ar=lang=='ar';tr=translator(lang)
     back='/catalog?'+params
     def hidden(name,value):return f'<input type="hidden" name="{name}" value="{ESC(value)}">'
     common=hidden('id',digest)+hidden('return_query',params)
-    title=tr('Report workspace','مساحة التقرير')
-    companies=[('',tr('Select company','اختر الشركة'))]+[(r['ticker'],r['ticker']+' · '+r['name_ar' if ar else 'name_en']) for r in con.execute('SELECT * FROM companies ORDER BY ticker')]
-    review=common+select('ticker',tr('Company','الشركة'),companies,row['ticker'])+field('year',tr('Fiscal year','السنة المالية'),row['year'] or '', 'number')+select('kind',tr('Scope','نوع القوائم'),[('standalone',tr('Standalone','مستقلة')),('consolidated',tr('Consolidated','مجمعة'))],row['statement_type'])+select('frequency',tr('Frequency','الدورية'),[('annual',tr('Annual','سنوي')),('quarterly',tr('Quarterly','ربع سنوي'))],('annual' if row['frequency']=='annual_candidate' else row['frequency']))
+    title=tr('Report workspace')
+    companies=[('',tr('Select company'))]+[(r['ticker'],r['ticker']+' · '+r['name_ar' if ar else 'name_en']) for r in con.execute('SELECT * FROM companies ORDER BY ticker')]
+    review=common+select('ticker',tr('Company'),companies,row['ticker'])+field('year',tr('Fiscal year'),row['year'] or '', 'number')+select('kind',tr('Scope'),[('standalone',tr('Standalone')),('consolidated',tr('Consolidated'))],row['statement_type'])+select('frequency',tr('Frequency'),[('annual',tr('Annual')),('quarterly',tr('Quarterly'))],('annual' if row['frequency']=='annual_candidate' else row['frequency']))
     from .report_library import suggested_symbol
     hints={suggested_symbol(r[0]) for r in con.execute('SELECT relative_path FROM local_locations WHERE sha256=?',(digest,))}-{''}
     hint=next(iter(hints)) if len(hints)==1 and not row['ticker'] else ''
-    review+=field('new_ticker',tr('New company ticker (if not listed)','رمز شركة جديدة (إن لم تكن بالقائمة)'),hint,required=False)+field('new_ar',tr('New Arabic name','اسم الشركة بالعربية'),required=False)+field('new_en',tr('New English name','اسم الشركة بالإنجليزية'),required=False)
-    review+=field('reviewer',tr('Reviewer','المراجع'))+field('note',tr('Identity evidence','دليل هوية التقرير'))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I checked the original title, period and scope','راجعت العنوان والفترة والنوع في المستند الأصلي')+'</label>'
-    body=f'<section><h2>{tr("1. Original report","١. التقرير الأصلي")}</h2><p>SHA-256: <small>{digest}</small></p><p>{tr("Identity status","حالة الهوية")}: {ESC(row["status"])}</p>'
+    review+=field('new_ticker',tr('New company ticker (if not listed)'),hint,required=False)+field('new_ar',tr('New Arabic name'),required=False)+field('new_en',tr('New English name'),required=False)
+    review+=field('reviewer',tr('Reviewer'))+field('note',tr('Identity evidence'))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I checked the original title, period and scope')+'</label>'
+    body=f'<section><h2>{tr("1. Original report")}</h2><p>SHA-256: <small>{digest}</small></p><p>{tr("Identity status")}: {ESC(display_label(lang,row["status"]))}</p>'
     if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='report_intake'").fetchone():
         for item in con.execute('SELECT original_name,source,added_at FROM report_intake WHERE sha256=?',(digest,)):
             body+='<p>'+ESC(item['original_name'])+' · '+ESC(item['added_at'])
-            if item['source']:body+=' · <a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(item['source']))+'">'+tr('Source link','رابط المصدر')+'</a>'
+            if item['source']:body+=' · <a target="_blank" rel="noopener noreferrer" href="'+ESC(core.safe_href(item['source']))+'">'+tr('Source link')+'</a>'
             body+='</p>'
     if root:
-        body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser","معاينة التقرير في المتصفح")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF","تنزيل التقرير الأصلي")}</a>'
-    body+='</section><section><h2>'+tr('2. Confirm identity','٢. تأكيد هوية التقرير')+'</h2><p>'+tr('If the company is missing, enter its ticker and both names below. Filename clues are not verification.','إذا كانت الشركة غير موجودة فأدخل رمزها واسميها أدناه. اسم الملف ليس دليلاً على الهوية.')+'</p>'+form('research/identity',token,review,tr('Save identity review','حفظ مراجعة الهوية'),lang)+'</section>'
-    methods=[('text',tr('Native PDF text (trusted files only)','النص الأصلي (ملفات موثوقة فقط)')),('ocr',tr('Hybrid text + OCR (trusted files only)','نص وOCR (ملفات موثوقة فقط)')),('restricted',tr('Restricted Linux worker','العامل المعزول على Linux'))]
-    ext=common+select('mode',tr('Method','طريقة القراءة'),methods)+field('start_page',tr('Starting page','صفحة البداية'),1,'number')+field('pages',tr('Pages to read (blank = entire report; up to 2000 per selection)','عدد الصفحات (فارغ = كامل التقرير؛ حتى ٢٠٠٠ صفحة لكل مهمة)'), '', 'number',required=False)+select('language',tr('OCR language','لغة OCR'),[('ara+eng',tr('Arabic + English','العربية والإنجليزية')),('eng',tr('English','الإنجليزية')),('ara',tr('Arabic','العربية')),('fas',tr('Persian','الفارسية'))])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.','أفهم أن القراءة الموثوقة ليست معزولة، وأثق بالملف أو اخترت وضع Linux المعزول.')+'</label>'
-    body+='<section><h2>'+tr('3. Extract candidates','٣. استخراج القيم المرشحة')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values','استخراج مرشحات'),lang)
+        body+=f'<a href="/catalog/pdf?id={digest}&amp;view=inline" target="_blank" rel="noopener">{tr("Open PDF preview in browser")}</a> · <a href="/catalog/pdf?id={digest}">{tr("Download original PDF")}</a>'
+    body+='</section><section><h2>'+tr('2. Confirm identity')+'</h2><p>'+tr('If the company is missing, enter its ticker and both names below. Filename clues are not verification.')+'</p>'+form('research/identity',token,review,tr('Save identity review'),lang)+'</section>'
+    methods=[('text',tr('Native PDF text (trusted files only)')),('ocr',tr('Hybrid text + OCR (trusted files only)')),('restricted',tr('Restricted Linux worker'))]
+    ext=common+select('mode',tr('Method'),methods)+field('start_page',tr('Starting page'),1,'number')+field('pages',tr('Pages to read (blank = entire report; up to 2000 per selection)'), '', 'number',required=False)+select('language',tr('OCR language'),[('ara+eng',tr('Arabic + English')),('eng',tr('English')),('ara',tr('Arabic')),('fas',tr('Persian'))])+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('I understand trusted parsing is not a sandbox; I trust the PDF or selected restricted Linux mode.')+'</label>'
+    body+='<section><h2>'+tr('3. Extract candidates')+'</h2>'+form('research/extract',token,ext,tr('Extract candidate values'),lang)
     e=con.execute('SELECT * FROM report_extractions WHERE sha256=?',(digest,)).fetchone()
     rows=[]
     if e:
         rows=json.loads(e['candidates'])
-        body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval","صف مرشح دون اعتماد آلي")} · {e["start_page"]}–{e["start_page"]+e["processed"]-1} / {e["pages"]} {tr("pages","صفحات")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field","البند")}</th><th>{tr("Original text","النص المستخرج")}</th><th>{tr("Possible tokens","الأرقام المرشحة")}</th></tr></thead><tbody>'
+        body+=f'<p>{len(rows)} {tr("candidate rows; no automatic approval")} · {e["start_page"]}–{e["start_page"]+e["processed"]-1} / {e["pages"]} {tr("pages")}</p><div class="scroll"><table><thead><tr><th>{tr("Page","الصفحة")}</th><th>{tr("Field")}</th><th>{tr("Original text")}</th><th>{tr("Possible tokens")}</th></tr></thead><tbody>'
         for r in rows:
-            body+=f'<tr><td><a target="_blank" rel="noopener" href="/catalog/pdf?id={digest}&amp;view=inline#page={r["page"]}">{r["page"]}</a></td><td>{ESC(FIELD_AR.get(r["field"],r["field"]) if ar else r["field"])}</td><td>{ESC(r["line"])}</td><td>{ESC(" | ".join(r["tokens"]))}</td></tr>'
+            body+=f'<tr><td><a target="_blank" rel="noopener" href="/catalog/pdf?id={digest}&amp;view=inline#page={r["page"]}">{r["page"]}</a></td><td>{ESC(display_label(lang,r["field"]))}</td><td>{ESC(r["line"])}</td><td>{ESC(" | ".join(r["tokens"]))}</td></tr>'
         body+='</tbody></table></div>'
-    body+='</section><section><h2>'+tr('4. Review and transcribe','٤. مراجعة وتسجيل القيم')+'</h2>'
+    body+='</section><section><h2>'+tr('4. Review and transcribe')+'</h2>'
     vals=latest_values(con,row)
     if row['status']=='reviewed' and row['frequency']=='annual':
-        body+='<p>'+tr('Select one field at a time. Compare it with the PDF, choose the correct year column, sign, currency and unit. Leaving a field absent is valid.','راجع البند والعمود والسنة والإشارة والعملة والوحدة في PDF. اترك البند غير المتوفر فارغاً.')+'</p>'
+        body+='<p>'+tr('Select one field at a time. Compare it with the PDF, choose the correct year column, sign, currency and unit. Leaving a field absent is valid.')+'</p>'
         for k in FIELDS:
             v=vals.get(k,{})
             # Offer an unconfirmed draft only if evidence has exactly one literal
@@ -217,43 +216,77 @@ def render_document(con,digest,root,token,lang,params=''):
                 candidate=matching[0]['tokens'][0]
                 if re.fullmatch(r'-?[0-9]{1,30}(\.[0-9]{1,15})?',candidate):
                     draft={'value':candidate,'page':matching[0]['page'],'note':matching[0]['line']}
-            label=FIELD_AR.get(k,k) if ar else k.replace('_',' ').title()
-            fields=common+hidden('field',k)+hidden('revision',v.get('id',0))+field('value',tr('Value','القيمة'),v.get('value',draft.get('value','')))+field('currency',tr('Currency (ISO code)','العملة'),v.get('currency',''))+select('unit',tr('Unit','الوحدة'),[(x,{'units':tr('Units','وحدات'),'thousands':tr('Thousands','آلاف'),'millions':tr('Millions','ملايين')}[x]) for x in panel.SCALE],v.get('unit','units'))+field('page',tr('Source page','صفحة المصدر'),v.get('page',draft.get('page','')),'number')+field('reviewer',tr('Reviewer','المراجع'),v.get('reviewer',''))+field('note',tr('Evidence or correction reason','الدليل أو سبب التصحيح'),v.get('note',draft.get('note','')))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Checked original','راجعت الأصل')+'</label>'
-            body+=f'<details><summary>{ESC(label)} · {ESC(v.get("value",tr("Unconfirmed candidate","قيمة مرشحة غير معتمدة") if draft else tr("Not reviewed","غير مراجع")))}</summary>'+form('research/value',token,fields,tr('Save reviewed value','حفظ القيمة المراجعة'),lang)+'</details>'
+            label=display_label(lang,k)
+            fields=common+hidden('field',k)+hidden('revision',v.get('id',0))+field('value',tr('Value'),v.get('value',draft.get('value','')))+field('currency',tr('Currency (ISO code)'),v.get('currency',''))+select('unit',tr('Unit'),[(x,{'units':tr('Units'),'thousands':tr('Thousands'),'millions':tr('Millions')}[x]) for x in panel.SCALE],v.get('unit','units'))+field('page',tr('Source page'),v.get('page',draft.get('page','')),'number')+field('reviewer',tr('Reviewer'),v.get('reviewer',''))+field('note',tr('Evidence or correction reason'),v.get('note',draft.get('note','')))+'<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Checked original')+'</label>'
+            body+=f'<details><summary>{ESC(label)} · {ESC(v.get("value",tr("Unconfirmed candidate") if draft else tr("Not reviewed")))}</summary>'+form('research/value',token,fields,tr('Save reviewed value'),lang)+'</details>'
         if vals:
             contexts={(v['currency'],v['unit']) for v in vals.values()}
             if len(contexts)==1:body+=ratio_table(analysis.ratios({k:v['value'] for k,v in vals.items()}),lang)
-            else:body+='<p class="notice">'+tr('Conflicting units or currencies; reconcile before calculating.','العملات أو الوحدات غير متوافقة. راجعها قبل الحساب.')+'</p>'
-    else:body+='<p>'+tr('Confirm annual report identity first.','أكد هوية التقرير السنوي أولاً.')+'</p>'
-    body+='</section><section><h2>'+tr('5. Review history','٥. سجل المراجعة')+'</h2><div class="scroll"><table><thead><tr>'+''.join('<th>'+tr(en,ar_label)+'</th>' for en,ar_label in [('Field','البند'),('Value','القيمة'),('Page','الصفحة'),('Reviewer','المراجع'),('Note','الدليل'),('Date','التاريخ')])+'</tr></thead><tbody>'
+            else:body+='<p class="notice">'+tr('Conflicting units or currencies; reconcile before calculating.')+'</p>'
+    else:body+='<p>'+tr('Confirm annual report identity first.')+'</p>'
+    body+='</section><section><h2>'+tr('5. Review history')+'</h2><div class="scroll"><table><thead><tr>'+''.join('<th>'+tr(en,ar_label)+'</th>' for en,ar_label in [('Field','البند'),('Value','القيمة'),('Page','الصفحة'),('Reviewer','المراجع'),('Note','الدليل'),('Date','التاريخ')])+'</tr></thead><tbody>'
     for r in con.execute('SELECT * FROM report_transcriptions WHERE sha256=? ORDER BY id DESC LIMIT 200',(digest,)):
-        body+='<tr>'+''.join('<td>'+ESC(r[k])+'</td>' for k in ('field','value','page','reviewer','note','recorded_at'))+'</tr>'
+        body+='<tr>'+''.join('<td>'+ESC(display_label(lang,r[k]) if k=='field' else r[k])+'</td>' for k in ('field','value','page','reviewer','note','recorded_at'))+'</tr>'
     body+='</tbody></table></div></section>'
     return shell(title,lang,body,back)
 
 
-def render_panel(con,lang,companies='',start='',end='',scope=''):
-    from .dashboard import ESC,field,select
+def render_panel(con,lang,companies='',start='',end='',scope='',*,token=''):
+    from .dashboard import ESC,field,select,form
     from urllib.parse import urlencode
-    ar=lang=='ar';tr=lambda e,a:a if ar else e
-    ps=packets(con,companies,start,end,scope); title=tr('Research panel','لوحة البيانات البحثية')
-    body='<section><h2>'+tr('Reviewed annual reports','التقارير السنوية المراجعة')+'</h2><p>'+tr('Only explicit manual transcriptions enter this panel. Candidate OCR is excluded. Conflicting reports for a company/year/scope must be reconciled.','لا تدخل إلا القيم التي راجعها المستخدم صراحة. تُستبعد مرشحات OCR ويجب تسوية التقارير المتعارضة.')+'</p>'
-    filters=field('companies',tr('Company tickers (comma-separated)','رموز الشركات (مفصولة بفواصل)'),companies,required=False)+field('start',tr('From year','من سنة'),start,'number',required=False)+field('end',tr('To year','إلى سنة'),end,'number',required=False)+select('scope',tr('Scope','نوع القوائم'),[('',tr('All','الكل')),('standalone',tr('Standalone','مستقلة')),('consolidated',tr('Consolidated','مجمعة'))],scope)
-    body+=f'<form method="get" action="/research/panel"><input type="hidden" name="lang" value="{lang}">{filters}<button>{tr("Filter","تصفية")}</button></form>'
+    ar=lang=='ar';tr=translator(lang)
+    ps=packets(con,companies,start,end,scope); title=tr('Research panel')
+    body='<section><h2>'+tr('Reviewed annual reports')+'</h2><p>'+tr('Only explicit manual transcriptions enter this panel. Candidate OCR is excluded. Conflicting reports for a company/year/scope must be reconciled.')+'</p>'
+    filters=field('companies',tr('Company tickers (comma-separated)'),companies,required=False)+field('start',tr('From year'),start,'number',required=False)+field('end',tr('To year'),end,'number',required=False)+select('scope',tr('Scope'),[('',tr('All')),('standalone',tr('Standalone')),('consolidated',tr('Consolidated'))],scope)
+    body+=f'<form method="get" action="/research/panel"><input type="hidden" name="lang" value="{lang}">{filters}<button>{tr("Filter")}</button></form>'
     query=ESC(urlencode(dict(companies=companies,start=start,end=end,scope=scope,lang=lang)))
-    if not ps:body+='<p class="notice">'+tr('No reviewed financial values yet. Open a report in the catalog to get started.','لا توجد قيم مالية مراجعة بعد. افتح تقريراً من الدليل للبدء.')+'</p></section>'
+    if not ps:body+='<p class="notice">'+tr('No reviewed financial values yet. Open a report in the catalog to get started.')+'</p></section>'
     else:
-        data=panel.build(ps);body+=f'<p>{len(data["panel"])} {tr("firm-year-scope rows","حالة شركة وسنة ونوع")}</p><p><a href="/research/panel.xlsx?{query}">{tr("Download Excel workbook","تنزيل ملف Excel")}</a> · <a href="/research/evidence.csv?{query}">{tr("Download evidence CSV","تنزيل CSV للأدلة")}</a></p></section>'
+        data=panel.build(ps);body+=f'<p>{len(data["panel"])} {tr("firm-year-scope rows")}</p><p><a href="/research/panel.xlsx?{query}">{tr("Download Excel workbook")}</a> · <a href="/research/evidence.csv?{query}">{tr("Download evidence CSV")}</a></p></section>'
         for r in data['panel'][:100]:
-            body+=f'<section><h2>{ESC(r["ticker"])} · {r["year"]} · {ESC(r["statement_type"])} · {ESC(r["currency"])}</h2>'+ratio_table(r,lang)+'</section>'
+            body+=f'<section><h2>{ESC(r["ticker"])} · {r["year"]} · {ESC(display_label(lang,r["statement_type"]))} · {ESC(r["currency"])}</h2>'+ratio_table(r,lang)+'</section>'
+    if token:
+        project_fields=field('name',tr('Project name'))+field('companies',tr('Company tickers (comma-separated)'),companies)+field('start',tr('From year'),start or 2021,'number')+field('end',tr('To year'),end or 2025,'number')+select('scope',tr('Scope'),[('both',tr('Both statement types')),('standalone',tr('Standalone')),('consolidated',tr('Consolidated'))],scope or 'both')
+        project_fields+='<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Create explicit research cases; absent reports remain missing.')+'</label>'
+        body+='<section><h2>'+tr('Create research project')+'</h2><p>'+tr('Use registered company tickers. Existing evidence and reviews are retained.')+'</p>'+form('research/project',token,project_fields,tr('Create cases'),lang)+'</section>'
     return shell(title,lang,body,'/catalog?lang='+lang)
 
 
-def export_panel(con,kind,companies="",start="",end="",scope=""):
+def render_models(lang,token):
+    from . import financial_models
+    from .dashboard import field,select,form
+    tr=translator(lang)
+    groups=[('Current-period figures',sorted(financial_models.BASE_FIELDS)),('Previous-period figures',sorted(k for k in financial_models.FIELDS if k.startswith('prior_')))]
+    fields=field('period_days',tr('Fiscal period days'),'',required=False)+select('monetary_scale',tr('Unit'),[(1,tr('Units')),(1000,tr('Thousands')),(1000000,tr('Millions'))],1)
+    for title,keys in groups:
+        fields+='<details style="flex-basis:100%"><summary>'+tr(title)+'</summary><div class="action-grid">'+''.join(field(k,display_label(lang,k),required=False) for k in keys)+'</div></details>'
+    for k,key in [('ordinary_only','Net income and equity belong to ordinary shareholders.'),('public_manufacturing','Listed manufacturing company (Altman model).'),('nonfinancial','Nonfinancial company (Beneish model).'),('confirmed','Confirm annual, comparable, same-currency and same-unit reviewed inputs')]:
+        fields+=f'<label><input type="checkbox" name="{k}" value="yes" {"required" if k=="confirmed" else ""}> {tr(key)}</label>'
+    body='<section><p>'+tr('Enter reviewed figures from comparable periods; leave unknown values blank. Enter expenses as positive outflows, tax rate as a fraction, shares as counts and stock prices per share.')+'</p>'+form('research/models',token,fields,tr('Calculate'),lang)+'</section>'
+    return shell(tr('Advanced financial analysis'),lang,body)
+
+
+def render_model_result(result,lang):
+    from .dashboard import ESC
+    from decimal import Decimal
+    tr=translator(lang)
+    rows=[]
+    for k,meta in result['models'].items():
+        raw=result['metrics'].get(k)
+        value=tr('Unavailable — missing inputs or zero denominator') if raw is None else format(Decimal(raw)*100,'.4f')+'%' if meta['unit']=='fraction' else format(Decimal(raw),'.4f')
+        citation=(f'<a href="{ESC(meta["source"])}" target="_blank" rel="noopener noreferrer">{tr("Source")}</a>'
+                  if meta['source'].startswith('https://') else ESC(tr(meta['source'])))
+        unit=tr('Percent') if meta['unit']=='fraction' else tr(meta['unit'])
+        rows.append(f'<tr><th scope="row">{ESC(display_label(lang,k))}</th><td class="number">{ESC(value)}</td><td>{ESC(unit)}</td><td dir="ltr">{ESC(meta["formula"])}</td><td>{citation}</td></tr>')
+    body='<section><p>'+tr('Screening models are not proof of fraud or insolvency. Missing inputs and nonpositive denominators remain unavailable.')+'</p><p><a href="/research/models?lang='+lang+'">'+tr('Calculate again')+'</a></p><div class="scroll"><table><thead><tr><th>'+tr('Metric')+'</th><th>'+tr('Result')+'</th><th>'+tr('Unit')+'</th><th>'+tr('Formula')+'</th><th>'+tr('Source')+'</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table></div></section>'
+    return shell(tr('Advanced financial analysis'),lang,body)
+
+
+def export_panel(con,kind,companies="",start="",end="",scope="",*,lang="en"):
     data=panel.build(packets(con,companies,start,end,scope))
     if kind=='csv':return collection.csv_text(data['evidence'],list(data['evidence'][0]))
     with tempfile.TemporaryDirectory(prefix='nilefin-panel-') as temp:
-        dest=Path(temp)/'panel.xlsx';panel.export(data,dest,'xlsx');return dest.read_bytes()
+        dest=Path(temp)/'panel.xlsx';panel.export(data,dest,'xlsx',lang=lang);return dest.read_bytes()
 
 
 def template():

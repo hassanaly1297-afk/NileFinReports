@@ -33,34 +33,33 @@ def validate_regions(regions):
 class GlyphRecognizer:
     def __init__(self):
         import numpy as np
-        from PIL import Image, ImageDraw, ImageFont, ImageOps
-        self.np=np;self.Image=Image;self.ImageOps=ImageOps
+        from .raster import Raster
+        from .font_raster import FontRasterizer
+        self.np=np;self.Raster=Raster
         # Read only system-installed fonts before applying the worker sandbox.
         patterns=('truetype/noto/NotoNaskhArabic-*.ttf','truetype/noto/NotoSansArabic-*.ttf','opentype/fonts-hosny-amiri/Amiri-*.ttf','truetype/dejavu/DejaVuSans*.ttf','opentype/freefont/FreeSerif*.otf')
         fonts=sorted({p for pattern in patterns for p in glob.glob('/usr/share/fonts/'+pattern)})[:128]
         templates=[]; self.font_names=[]
         for path in fonts:
-            try: font=ImageFont.truetype(path,64)
-            except OSError: continue
-            self.font_names.append(Path(path).name)
-            for digits in ('٠١٢٣٤٥٦٧٨٩','۰۱۲۳۴۵۶۷۸۹'):
-                fs=[]
-                for i,char in enumerate(digits):
-                    with Image.new('L',(100,100)) as image:
-                        ImageDraw.Draw(image).text((10,10),char,font=font,fill=255)
-                        a=np.array(image)>100
-                    if a.any(): fs.append((i,*self.feature(a)))
-                if len(fs)==10:
-                    height=max(v[3] for v in fs)
-                    templates.extend((d,v,aspect,h/height) for d,v,aspect,h in fs)
+            try: font=FontRasterizer(path)
+            except (ValueError,OSError): continue
+            with font:
+                self.font_names.append(Path(path).name)
+                for digits in ('٠١٢٣٤٥٦٧٨٩','۰۱۲۳۴۵۶۷۸۹'):
+                    fs=[]
+                    for i,char in enumerate(digits):
+                        a=font.render(char).pixels<155
+                        if a.any():fs.append((i,*self.feature(a)))
+                    if len(fs)==10:
+                        height=max(v[3] for v in fs)
+                        templates.extend((d,v,aspect,h/height) for d,v,aspect,h in fs)
         if not templates: raise ValueError('Install supported Arabic fonts locally (Noto Naskh/Sans Arabic or Amiri)')
         self.X=np.array([x[1] for x in templates]);self.A=np.array([x[2] for x in templates]);self.H=np.array([x[3] for x in templates]);self.D=np.array([x[0] for x in templates]);self.template_count=len(templates)
 
     def feature(self,a):
         np=self.np;ys,xs=np.nonzero(a);a=a[ys.min():ys.max()+1,xs.min():xs.max()+1];h,w=a.shape
-        with self.Image.fromarray((a*255).astype('uint8')) as image:
-            with image.resize((16,24),self.Image.Resampling.BILINEAR) as resized:
-                vector=np.array(resized).astype(float).ravel()/255
+        resized=self.Raster((a*255).astype('uint8')).resize((16,24))
+        vector=resized.pixels.astype(float).ravel()/255
         return vector,w/h,h
 
     def read(self,image):
@@ -69,7 +68,7 @@ class GlyphRecognizer:
         # Explicitly abstain when segmentation is uncertain; never infer missing glyphs.
         if image.width>1800 or image.height>300 or min(image.size)<4:
             raise ValueError('Cell exceeds pixel budget or is too small')
-        with self.ImageOps.grayscale(image) as gray: b=np.array(gray)<145
+        b=self.Raster.coerce(image).gray().pixels<145
         b[b.sum(1)>b.shape[1]*.55,:]=False
         cols=b.any(0); groups=np.flatnonzero(np.diff(np.r_[False,cols,False])).reshape(-1,2);segments=[]
         for left,right in groups:

@@ -75,7 +75,7 @@ class Collector:
         self.robots = {}
         self.last = 0.0
 
-    def _request(self, url, limit):
+    def _request(self, url, limit, *, extra_headers=None):
         url, addresses = resolve_public(url)
         p = urlsplit(url)
         time.sleep(max(0, self.delay - (time.monotonic() - self.last)))
@@ -86,7 +86,9 @@ class Collector:
         watchdog = None
         expired = threading.Event()
         try:
-            connection.request('GET', target, headers={'User-Agent': getattr(self,'agent',AGENT), 'Accept-Encoding': 'identity'})
+            headers={'User-Agent': getattr(self,'agent',AGENT), 'Accept-Encoding': 'identity'}
+            if extra_headers:headers.update(extra_headers)
+            connection.request('GET', target, headers=headers)
             # Socket inactivity timeouts alone do not stop a server that drips
             # bytes indefinitely. Bound header AND body reads on the pinned socket.
             transport = connection.sock
@@ -115,6 +117,11 @@ class Collector:
                 if response.length not in (None,0):
                     raise ValueError('Incomplete public response')
                 return response.status, response.headers, bytes(data)
+        except (OSError,http.client.HTTPException) as exc:
+            # Windows aborts a blocked read with WSAECONNABORTED, whereas
+            # POSIX often returns EOF. Normalize only when our watchdog fired.
+            if expired.is_set():raise TimeoutError('Public response deadline exceeded') from exc
+            raise
         finally:
             if watchdog is not None: watchdog.cancel()
             connection.close()

@@ -143,3 +143,22 @@ def test_fiscal_end_is_validated_and_repeated_in_evidence():
     assert all(x['fiscal_end']=='2024-06-30' for x in result['evidence'])
     p['fiscal_end']='2023-06-30'
     with pytest.raises(ValueError):panel.build([p])
+
+
+def test_custom_research_project_850_cases_is_idempotent(registry):
+    with core.database(registry) as con:
+        for i in range(84):
+            core.add_company(con,f'T{i:03}',f'شركة {i}',f'Company {i}')
+        symbols=[r[0] for r in con.execute('SELECT ticker FROM companies')]
+        args=('رسالة الماجستير',symbols,range(2021,2026),['standalone','consolidated'])
+        created=collection.create_project_cases(con,*args)
+        assert created['created']==850 and created['total']==850
+        con.execute("UPDATE research_cases SET latest_status='reviewed' WHERE ticker='EAST' AND year=2024 AND statement_type='standalone'")
+        repeated=collection.create_project_cases(con,*args)
+        assert repeated['created']==0 and repeated['unchanged']==850
+        assert con.execute("SELECT count(*) FROM research_cases WHERE latest_status='reviewed'").fetchone()[0]==1
+        with pytest.raises(ValueError,match='registered'):
+            collection.create_project_cases(con,'new',['UNKNOWN'],[2024],['standalone'])
+        with pytest.raises(ValueError,match='Select'):
+            collection.create_project_cases(con,'new',[],[2024],['standalone'])
+        assert con.execute('SELECT count(*) FROM research_cases').fetchone()[0]==850

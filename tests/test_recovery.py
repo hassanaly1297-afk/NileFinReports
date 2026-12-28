@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from nilefinreports.raster import Raster
 from nilefinreports import core, globaldb, reviewdb, cell_pdf
 
 
@@ -60,7 +60,7 @@ def test_english_cell_strict_grammar(tokens,expected):
         def read(self,img):
             assert img.width>40 and img.height>20
             return [[{'text':t} for t in tokens]]
-    with Image.new('RGB',(40,20),'white') as image:
+    with Raster.new('RGB',(40,20),'white') as image:
         assert cell_pdf.english_cell(Engine(),image)==expected
 
 

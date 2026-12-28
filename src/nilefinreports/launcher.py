@@ -104,7 +104,7 @@ class WorkspaceServer:
 def main(directory=None):
     import tkinter as tk
     from tkinter import filedialog,messagebox,ttk
-    root=tk.Tk();root.title('NileFinReports');root.geometry('610x350')
+    root=tk.Tk();root.title('NileFinReports');root.geometry('650x430')
     workspace=Path(directory or default_directory()).expanduser().resolve()
     config=workspace/'launcher.json'
     initial=''
@@ -117,7 +117,8 @@ def main(directory=None):
     box=ttk.Frame(root,padding=22);box.pack(fill='both',expand=True)
     ttk.Label(box,text='NileFinReports',font=('Segoe UI',20,'bold')).pack(anchor='w')
     ttk.Label(box,text='Local research workspace · مساحة البحث المحلية').pack(anchor='w',pady=5)
-    ttk.Label(box,text=f'Data / البيانات: {workspace}',wraplength=560).pack(anchor='w')
+    workspace_label=tk.StringVar(value=f'Data / البيانات: {workspace}')
+    ttk.Label(box,textvariable=workspace_label,wraplength=560).pack(anchor='w')
     ttk.Label(box,text='Report folder / مجلد التقارير (optional)').pack(anchor='w',pady=(18,4))
     line=ttk.Frame(box);line.pack(fill='x');entry=ttk.Entry(line,textvariable=folder,state='readonly');entry.pack(side='left',fill='x',expand=True)
     def choose():
@@ -169,6 +170,32 @@ def main(directory=None):
     def close():
         stop();root.destroy()
     ttk.Button(buttons,text='Exit / خروج',command=close).pack(side='left',padx=4)
+    maintenance=ttk.Frame(box);maintenance.pack(anchor='w',pady=(10,0))
+    def backup_copy():
+        from .workspace_backup import backup
+        destination=filedialog.asksaveasfilename(title='New backup directory / مجلد نسخ احتياطي جديد')
+        if not destination:return
+        if service and not messagebox.askyesno('NileFinReports','Stop workspace for verified backup? / إيقاف مساحة العمل لإنشاء نسخة احتياطية؟'):return
+        try:
+            stop()
+            result=backup(workspace,destination)
+            messagebox.showinfo('NileFinReports','Verified backup / نسخة احتياطية متحقق منها:\n'+result['destination']+'\nExternal report folders are not copied / مجلدات التقارير الخارجية لا تُنسخ')
+        except (ValueError,OSError) as exc:messagebox.showerror('NileFinReports',str(exc))
+    def restore_copy():
+        nonlocal workspace, config
+        from .workspace_backup import restore
+        selected=filedialog.askdirectory(title='Select backup directory / اختر مجلد النسخة الاحتياطية')
+        if not selected:return
+        destination=filedialog.asksaveasfilename(title='New restored workspace directory / مجلد استعادة جديد')
+        if not destination:return
+        try:
+            result=restore(selected,destination)
+            if messagebox.askyesno('NileFinReports','Restored to new directory (original unchanged). Open it now? / تمت الاستعادة في مجلد جديد دون تغيير الأصل. هل تريد فتحه الآن؟\n'+result['destination']):
+                stop();workspace=Path(result['destination']);config=workspace/'launcher.json'
+                folder.set('');workspace_label.set(f'Data / البيانات: {workspace}');start()
+        except (ValueError,OSError) as exc:messagebox.showerror('NileFinReports',str(exc))
+    ttk.Button(maintenance,text='Backup / نسخ احتياطي',command=backup_copy).pack(side='left',padx=4)
+    ttk.Button(maintenance,text='Restore copy / استعادة نسخة',command=restore_copy).pack(side='left',padx=4)
     ttk.Label(box,text='Keep this window open while using the browser.\nاترك هذه النافذة مفتوحة أثناء استخدام المتصفح.',wraplength=560).pack(anchor='w',pady=15)
     root.protocol('WM_DELETE_WINDOW',close)
     root.after(150,start)

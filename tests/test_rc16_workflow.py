@@ -7,7 +7,7 @@ from urllib.request import urlopen, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
 import pytest
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 from openpyxl import load_workbook
 from nilefinreports import core, collection, research_ui
 from nilefinreports.launcher import WorkspaceServer, workspace_lock
@@ -37,8 +37,8 @@ def test_full_local_report_review_to_excel_restart(tmp_path):
     try:
         assert 'dir="rtl"' in get('/catalog?lang=ar')[0].decode()
         post('/company',ticker='DEMO',ar='شركة اختبار',en='Synthetic company')
-        response,url=post('/catalog/scan');assert '/catalog?' in url and 'New PDFs' in response and 'new_documents' not in response
-        response,url=post('/catalog/scan');assert 'Unchanged' in response
+        response,url=post('/catalog/scan');assert '/catalog?' in url and 'ملفات PDF جديدة' in response and 'New PDFs' not in response and 'new_documents' not in response
+        response,url=post('/catalog/scan');assert 'دون تغيير' in response and 'Unchanged' not in response
         page=get('/catalog?q=DEMO&year=2025&lang=ar')[0].decode()
         assert 'autocomplete="off"' in page and '/research/report?' in page and 'year=2025' in page
         assert 'direction' not in get('/catalog/pdf?id='+digest)[2]['Content-Disposition']

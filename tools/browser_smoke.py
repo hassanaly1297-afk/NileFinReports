@@ -2,7 +2,7 @@
 Uses a temporary local registry and the public numeric sample only.
 """
 import argparse, csv, io, json, os, sys, tempfile, threading
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from nilefinreports import globaldb, core
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as t:
             page.get_by_role('button',name='Save company').click();page.wait_for_load_state()
             page.get_by_text('Add candidate report',exact=True).click()
             f=page.locator('form[action="/report"]');f.locator('select[name="ticker"]').select_option('DEMO');f.locator('input[name="url"]').fill('https://example.org/demo.pdf');f.locator('input[name="source"]').fill('Synthetic browser test');f.get_by_role('button').click();page.wait_for_load_state()
-            page.get_by_text('Manual review / المراجعة اليدوية',exact=True).click();f=page.locator('form[action="/review"]');f.locator('select[name="ticker"]').select_option('DEMO');f.locator('input[name="url"]').fill('https://example.org/demo.pdf');f.locator('input[name="note"]').fill('Synthetic workflow test, not a real report');f.get_by_role('button').click();page.wait_for_load_state()
+            page.get_by_text('Manual review',exact=True).click();f=page.locator('form[action="/review"]');f.locator('select[name="ticker"]').select_option('DEMO');f.locator('input[name="url"]').fill('https://example.org/demo.pdf');f.locator('input[name="note"]').fill('Synthetic workflow test, not a real report');f.get_by_role('button').click();page.wait_for_load_state()
             with core.database(db) as c: assert c.execute("SELECT status FROM reports WHERE ticker='DEMO'").fetchone()[0]=='reviewed'
             page.goto(base+'/catalog?lang=en');page.get_by_role('button',name='Scan selected folder').click()
             page.wait_for_load_state();assert 'result=' in page.url
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as t:
             page.set_viewport_size({'width':1440,'height':1000})
             page.goto(base+'/?lang=ar');page.locator('form[action="/company"] input[name="ticker"]').fill('RTL')
             page.locator('form[action="/company"] input[name="ar"]').fill('شركة اختبار');page.locator('form[action="/company"] input[name="en"]').fill('RTL test')
-            page.get_by_role('button',name='Save company').click();page.wait_for_load_state()
+            page.get_by_role('button',name='حفظ الشركة').click();page.wait_for_load_state()
             assert page.url.endswith('/?lang=ar') and page.locator('html').get_attribute('dir')=='rtl'
             page.screenshot(path=str(a.output/'registry-ar.png'),full_page=True)
             page.goto(base+'/global?lang=en&entity=AAPL&concept=revenue&as_of=1900-01-01');assert page.locator('tbody tr').count()==0

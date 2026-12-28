@@ -6,6 +6,7 @@ from email import policy
 from email.parser import BytesParser
 from pathlib import Path
 from . import collection, core
+from .i18n import translator, translate, error_message
 
 MAX_UPLOAD = 50_000_000
 
@@ -151,13 +152,13 @@ def render_outcomes(outcomes, lang):
     counts = ' · '.join(f"{labels[key][ar]}: {sum(row[1] == key for row in outcomes)}" for key in labels)
     rows = []
     for name, status, digest, reason in outcomes:
-        link = f'<a href="/research/report?id={digest}&amp;lang={lang}">{"فتح ومراجعة" if ar else "Open and review"}</a>' if digest else ''
-        rows.append(f'<tr><td>{ESC(name)}</td><td>{labels[status][ar]}</td><td>{ESC(reason)}</td><td>{link}</td></tr>')
+        link = f'<a href="/research/report?id={digest}&amp;lang={lang}">{translate(lang,"Open and review")}</a>' if digest else ''
+        rows.append(f'<tr><td>{ESC(name)}</td><td>{labels[status][ar]}</td><td>{ESC(error_message(lang,reason) if reason else "")}</td><td>{link}</td></tr>')
     headings = ('الملف','الحالة','السبب','المراجعة') if ar else ('File','Status','Reason','Review')
-    return shell('نتائج الاستيراد' if ar else 'Import results', lang,
+    return shell(translate(lang,'Import results'), lang,
         '<section><p>'+counts+'</p><div class="scroll"><table><thead><tr>'+
         ''.join(f'<th>{h}</th>' for h in headings)+'</tr></thead><tbody>'+''.join(rows)+
-        '</tbody></table></div><p><a href="/home?lang='+lang+'">'+('إضافة المزيد' if ar else 'Add more reports')+
+        '</tbody></table></div><p><a href="/home?lang='+lang+'">'+(translate(lang,'Add more reports'))+
         '</a></p></section>', back='/catalog?lang='+lang)
 
 def suggested_symbol(name):
@@ -187,7 +188,7 @@ def render_home(con, token, lang, root):
     from .dashboard import ESC, form, field
     from .research_ui import shell, schema
     ar = lang == 'ar'
-    tr = lambda e,a: a if ar else e
+    tr = translator(lang)
     schema(con)
     n = con.execute('SELECT count(*) FROM local_documents').fetchone()[0]
     locations = con.execute('SELECT count(*) FROM local_locations').fetchone()[0]
@@ -197,32 +198,32 @@ def render_home(con, token, lang, root):
     extracted = con.execute('SELECT count(*) FROM report_extractions').fetchone()[0]
     standalone = con.execute("SELECT count(*) FROM local_documents WHERE statement_type='standalone'").fetchone()[0]
     consolidated = con.execute("SELECT count(*) FROM local_documents WHERE statement_type='consolidated'").fetchone()[0]
-    cards = [(tr('Unique reports','تقارير فريدة'), n),(tr('Reviewed identities','هويات مراجعة'),reviewed),
-             (tr('Duplicate locations','مسارات مكررة'),max(0,locations-n)),(tr('Registered companies','شركات مسجلة'),companies),
-             (tr('Detected years','سنوات مكتشفة'),years),(tr('Extraction attempts','تقارير خضعت للاستخراج'),extracted),
-             (tr('Standalone candidates','مستقلة (مرشحة ومراجعة)'),standalone),
-             (tr('Consolidated candidates','مجمعة (مرشحة ومراجعة)'),consolidated)]
+    cards = [(tr('Unique reports'), n),(tr('Reviewed identities'),reviewed),
+             (tr('Duplicate locations'),max(0,locations-n)),(tr('Registered companies'),companies),
+             (tr('Detected years'),years),(tr('Extraction attempts'),extracted),
+             (tr('Standalone candidates'),standalone),
+             (tr('Consolidated candidates'),consolidated)]
     metrics = ''.join(f'<div class="metric"><strong>{v}</strong>{ESC(k)}</div>' for k,v in cards)
     upload = f'''<form action="/research/upload" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{ESC(token)}"><input type="hidden" name="lang" value="{lang}">
-    <label>{tr('Select PDF files (25 MB per file)','اختر ملفات PDF (٢٥ ميجابايت لكل ملف)')}<input type="file" name="files" accept=".pdf,application/pdf" multiple required></label>
-    <button>{tr('Import reports','استيراد التقارير')}</button></form>'''
+    <label>{tr('Select PDF files (25 MB per file)')}<input type="file" name="files" accept=".pdf,application/pdf" multiple required></label>
+    <button>{tr('Import reports')}</button></form>'''
     folder_upload = f'''<form action="/research/upload" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="{ESC(token)}"><input type="hidden" name="lang" value="{lang}">
     <input type="hidden" name="folder_picker" value="yes">
-    <label>{tr('Choose folder (large selections imported sequentially)','اختر مجلدًا (تُستورد الملفات الكثيرة بالتتابع)')}<input type="file" name="files" webkitdirectory multiple required></label>
-    <label><input type="checkbox" name="recursive" value="yes" checked> {tr('Include nested folders','تضمين المجلدات الفرعية')}</label>
-    <button>{tr('Import selected folder','استيراد المجلد المحدد')}</button></form>'''
-    scan = form('catalog/scan',token,'',tr('Rescan selected launcher folder','إعادة فحص مجلد التشغيل'),lang) if root else ''
-    folder_form=form('research/folder',token,field('folder',tr('Full local folder path','المسار الكامل للمجلد'))+
-        '<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Allow reading PDFs in this folder and subfolders','أسمح بقراءة ملفات PDF داخل المجلد ومجلداته الفرعية')+'</label>',
-        tr('Index folder without moving files','فهرسة المجلد دون نقل الملفات'),lang)
+    <label>{tr('Choose folder (large selections imported sequentially)')}<input type="file" name="files" webkitdirectory multiple required></label>
+    <label><input type="checkbox" name="recursive" value="yes" checked> {tr('Include nested folders')}</label>
+    <button>{tr('Import selected folder')}</button></form>'''
+    scan = form('catalog/scan',token,'',tr('Rescan selected launcher folder'),lang) if root else ''
+    folder_form=form('research/folder',token,field('folder',tr('Full local folder path'))+
+        '<label><input type="checkbox" name="confirmed" value="yes" required> '+tr('Allow reading PDFs in this folder and subfolders')+'</label>',
+        tr('Index folder without moving files'),lang)
     actions = [('catalog', 'Open report library','فتح مكتبة التقارير'),('research/search','Find or download reports','البحث عن التقارير وتنزيلها'),
                ('research/batch','Calculate ratios from Excel','حساب النسب من Excel'),('research/panel','Reviewed research data and export','البيانات البحثية المراجعة والتصدير'),
                ('','Company registry and manual ratios','سجل الشركات والنسب اليدوية'),('research/ocr','OCR setup','إعداد OCR')]
     links = ''.join(f'<a href="/{path}?lang={lang}">{tr(e,a)}</a>' for path,e,a in actions)
-    return shell('NileFinReports — '+tr('Workspace','مساحة العمل'),lang,
-        f'<section><div class="metrics">{metrics}</div><p>{tr("Indexed files are not verified financial records. Review a report before analysis.","الملفات المفهرسة ليست سجلات مالية معتمدة. راجع التقرير قبل التحليل.")}</p></section>'
-        f'<section><h2>{tr("Add financial reports","إضافة تقارير مالية")}</h2><div class="upload-grid">{upload}{folder_upload}</div>{scan}<details open><summary>{tr("Index a large folder without copying","فهرسة مجلد كبير دون نسخ")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.","لا تتغير الملفات الأصلية. تبقى النسخ المستوردة على هذا الجهاز.")}</p></section>'
-        f'<section><h2>{tr("Work with your reports","العمل على التقارير")}</h2><div class="action-grid">{links}</div></section>'
-        f'<script src="/research/intake.js" defer></script><p><a href="/home?lang={"en" if ar else "ar"}">{"English" if ar else "العربية"}</a></p>')
+    return shell('NileFinReports — '+tr('Workspace'),lang,
+        f'<section><div class="metrics">{metrics}</div><p>{tr("Indexed files are not verified financial records. Review a report before analysis.")}</p></section>'
+        f'<section><h2>{tr("Add financial reports")}</h2><div class="upload-grid">{upload}{folder_upload}</div>{scan}<details open><summary>{tr("Index a large folder without copying")}</summary>{folder_form}</details><p>{tr("Original files are unchanged. Imported copies stay on this computer.")}</p></section>'
+        f'<section><h2>{tr("Work with your reports")}</h2><div class="action-grid">{links}</div></section>'
+        '<script src="/research/intake.js" defer></script>')

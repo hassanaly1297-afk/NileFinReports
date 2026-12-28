@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 import argparse
 p=argparse.ArgumentParser();p.add_argument('--output',type=Path,default=ROOT/'qa');args=p.parse_args();qa=args.output;qa.mkdir(parents=True,exist_ok=True)
 components=[]
-for name in ['pypdf','pypdfium2','Pillow','pdfplumber','openpyxl','reportlab','pytest','pytest-cov','coverage','setuptools','defusedxml','lxml','numpy']:
+for name in ['pypdf','pypdfium2','openpyxl','pytest','pytest-cov','coverage','setuptools','defusedxml','lxml','numpy']:
     try:
         d=m.distribution(name); meta=d.metadata
         components.append({'type':'library','name':meta['Name'],'version':d.version,'purl':f'pkg:pypi/{meta["Name"].lower() }@{d.version}',
