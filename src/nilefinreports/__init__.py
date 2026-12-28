@@ -1,2 +1,2 @@
 """Financial report provenance and coverage tools."""
-__version__ = "2.0.0rc17"
+__version__ = "2.0.0rc18"

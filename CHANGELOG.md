@@ -1,10 +1,18 @@
-## 2.0.0rc16 — Local report-to-panel research workflow (candidate)
+## 2.0.0rc18 — Public Research Preview (candidate)
+
+- Remove Pillow and indirect image-processing dependencies; use bounded PDFium/NumPy raster processing.
+- Add layout-aware Arabic/English financial candidate extraction, comparative-year safeguards, 44 tested financial indicators, bilingual batch workbooks, project cases and verified workspace backup/restore.
+- Expand company/year discovery and signed-off source-link review without transmitting user reports; strengthen network deadlines and exact archive integrity checks.
+- Use fixed literal locale cookies, reject non-local redirect routes and header delimiters, and percent-encode redirect headers.
+- Scope: manual financial verification remains required. No Stable claim, independent accuracy claim or unverified native distribution. See [the release scope](docs/RC18_PUBLIC_PREVIEW.md).
 
 ## 2.0.0rc17 — workspace acceptance candidate
 
 - Local browser PDF intake, persistent opt-in folder scanning, missing-company registration during identity review, candidate slot counts, direct public PDF intake, and Excel/CSV upload.
 - Follow-up: sequential large-folder import with progress and pause/resume; full native text extraction and absolute page ranges; filtered reviewed panel and evidence export.
 - See [acceptance scope and limitations](docs/RC17_ACCEPTANCE.md). Stable release and new platform acceptance are pending.
+
+## 2.0.0rc16 — Local report-to-panel research workflow (candidate)
 
 - Add explicit report-folder selection and a local GUI launcher with workspace
   locking, port contention recovery and orderly stop/restart.

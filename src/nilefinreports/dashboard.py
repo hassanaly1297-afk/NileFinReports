@@ -14,7 +14,7 @@ from pathlib import Path
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from . import core, registry, research_ui, batch
 from .analysis import ratios
 from .i18n import translator, translate, label, error_message
@@ -154,7 +154,10 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
         def locale_cookie(self):
             if getattr(self,'locale_selected',False) and getattr(self,'language',None) in ('ar','en'):
                 # Only a non-secret locale preference, not an authentication cookie.
-                self.send_header('Set-Cookie',f'nfr_locale={self.language}; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly')
+                if self.language == 'ar':
+                    self.send_header('Set-Cookie','nfr_locale=ar; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly')
+                else:
+                    self.send_header('Set-Cookie','nfr_locale=en; Path=/; Max-Age=31536000; SameSite=Strict; HttpOnly')
         def failure(self,error,status=400):
             lang=getattr(self,'language','en');tr=translator(lang)
             body=f'<!doctype html><html lang="{lang}" dir="{"rtl" if lang=="ar" else "ltr"}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{tr("Request error")}</title><style>{STYLE}</style><main><section><h1>{tr("Request error")}</h1><p>{ESC(error_message(lang,error))}</p><a href="/home?lang={lang}">{tr("Back to workspace")}</a></section></main></html>'
@@ -184,7 +187,21 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             elif inline: self.send_header('Content-Disposition',f'inline; filename="{inline}"')
             self.end_headers(); self.wfile.write(body)
         def redirect(self,path):
-            self.send_response(303);self.locale_cookie();self.send_header('Location',path)
+            # Only internal view routes are valid destinations. Encode any raw
+            # header delimiters at the sink, even if every caller already uses
+            # urlencode. Never permit an authority, scheme or external redirect.
+            target=urlsplit(path)
+            if target.scheme or target.netloc or target.fragment or target.path not in (
+                '/', '/catalog', '/research/report', '/research/import-result',
+                '/research/project-result', '/research/models-result',
+                '/research/batch-result', '/research/provider-result',
+                '/research/search-many-result', '/research/search-result', '/ratios/result',
+            ):
+                raise ValueError('Invalid redirect')
+            if any(ord(char)<32 or ord(char)==127 for char in path):
+                raise ValueError('Invalid redirect')
+            self.send_response(303);self.locale_cookie()
+            self.send_header('Location',quote(path,safe='/?:=&%+,-._~'))
             self.send_header('Cache-Control','no-store');self.end_headers()
         def valid_host(self):
             hosts = self.headers.get_all('Host', [])
