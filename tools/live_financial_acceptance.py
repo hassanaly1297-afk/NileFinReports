@@ -44,9 +44,26 @@ def main(output):
             pages=page_batches.run(lambda start,n:analysis.extract_pdf(p,n,trusted=True,start_page=start),result['sha256'])
             result['pages_processed']=pages['pages_processed']
             result['total_pages']=pages['total_pages']
+            from nilefinreports.recognition import decimal_token
+            def matches(tokens, value):
+                for token in tokens:
+                    try:
+                        if Decimal(decimal_token(token))==Decimal(value):return True
+                    except (ValueError,ArithmeticError):pass
+                return False
+            # Printed page numbers can differ from physical PDF page indexes
+            # (especially two-page spreads). Record the literal evidence locations,
+            # retaining the predeclared printed page as a separate reference.
+            from pypdf import PdfReader
+            page_locations={}
+            for index,page in enumerate(PdfReader(p).pages,1):
+                text=analysis.normalize(page.extract_text() or '')
+                if all(any(Decimal(decimal_token(t))==Decimal(value) for t in analysis.NUMBER.findall(text)) for value in EXPECTED.values()):
+                    page_locations[index]=True
+            result['physical_pages_containing_all_expected_values']=list(page_locations)
             found={}
             for field,value in EXPECTED.items():
-                found[field]=any(row['field']==field and row['page']==18 and value in row['number_tokens'] for row in pages['candidates'])
+                found[field]=any(row['field']==field and row['page'] in page_locations and matches(row['number_tokens'],value) for row in pages['candidates'])
             result['candidate_recall']=found
             from nilefinreports import core, report_library, ocr
             managed=Path(temp)/'imported-reports';managed.mkdir()
@@ -55,14 +72,16 @@ def main(output):
                 result['imported_digest_matches']=digest==result['sha256']
                 result['identity_status']=con.execute('SELECT status FROM local_documents WHERE sha256=?',(digest,)).fetchone()[0]
             try:
-                scanned=ocr.extract(p,1,'eng',200,trusted=True,hybrid=False,start_page=18)
+                physical=next(iter(page_locations),18)
+                scanned=ocr.extract(p,1,'eng',200,trusted=True,hybrid=False,start_page=physical)
+                result['ocr_physical_page']=physical
                 result['ocr_page_18_candidate_recall']={
-                    field:any(row['field']==field and row['page']==18 and value in row['number_tokens'] for row in scanned['candidates'])
+                    field:any(row['field']==field and row['page']==physical and matches(row['number_tokens'],value) for row in scanned['candidates'])
                     for field,value in EXPECTED.items()
                 }
                 result['ocr_pages_processed']=scanned['pages_processed']
             except Exception as exc: result['ocr_error']=f'{type(exc).__name__}: {exc}'
-            result['scope']='Literal candidate recall on page 18, not selected-value accuracy'
+            result['scope']='Literal candidate recall on physical pages with predeclared values; confirm printed-page mapping manually. Not selected-value accuracy.'
             result['independent_net_margin']=str(Decimal(EXPECTED['net_income'])/Decimal(EXPECTED['revenue']))
             result['application_net_margin']=analysis.ratios(EXPECTED)['net_margin']
             result['ratio_match']=result['independent_net_margin']==result['application_net_margin']

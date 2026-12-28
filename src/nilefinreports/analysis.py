@@ -56,7 +56,8 @@ def matching_label(text, *, allow_ambiguous=False):
 def candidates(pages):
     results=[]
     for page, text in enumerate(pages,1):
-        for raw in text.splitlines():
+        lines=text.splitlines()
+        for index,raw in enumerate(lines):
             match=matching_label(raw)
             if match:
                 field,offset=match
@@ -70,6 +71,18 @@ def candidates(pages):
                     if val not in grouped:grouped.append(val)
                 if nums:
                     results.append({'field':field,'page':page,'line':raw.strip(),'number_tokens':nums+grouped,'status':'candidate',**({'space_group_alternatives':grouped,'grouping_warning':'Unselected alternatives; verify column boundaries and signs.'} if grouped else {})})
+                elif not tail.strip(' :–-'):
+                    # A common annual-report layout places a bare metric title
+                    # above consecutive, explicitly year-labelled values.
+                    # Preserve both periods and abstain from selecting one.
+                    evidence=[];values=[];years=set()
+                    for following in lines[index+1:index+5]:
+                        row=re.fullmatch(r'(19\d{2}|20\d{2}|2100)\s*:\s*(.+)',normalize(following))
+                        if not row or not NUMBER.fullmatch(row[2]) or row[1] in years:break
+                        years.add(row[1]);values.append(row[2]);evidence.append(following.strip())
+                    if len(values)>=2:
+                        results.append({'field':field,'page':page,'line':'\n'.join([raw.strip(),*evidence]),
+                                        'number_tokens':values,'status':'candidate','period_hint':'Explicit year-labelled alternatives; verify source and units.'})
     return results
 
 def extract_pdf(path, max_pages=100, *, trusted=False, start_page=1):
