@@ -7,7 +7,7 @@ from urllib.request import urlopen, Request
 from urllib.parse import urlencode
 from urllib.error import HTTPError
 import pytest
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 from openpyxl import load_workbook
 from nilefinreports import core, collection, research_ui
 from nilefinreports.launcher import WorkspaceServer, workspace_lock
@@ -37,15 +37,16 @@ def test_full_local_report_review_to_excel_restart(tmp_path):
     try:
         assert 'dir="rtl"' in get('/catalog?lang=ar')[0].decode()
         post('/company',ticker='DEMO',ar='شركة اختبار',en='Synthetic company')
-        response,url=post('/catalog/scan');assert '/catalog?' in url and 'New PDFs' in response and 'new_documents' not in response
-        response,url=post('/catalog/scan');assert 'Unchanged' in response
+        response,url=post('/catalog/scan');assert '/catalog?' in url and 'ملفات PDF جديدة' in response and 'New PDFs' not in response and 'new_documents' not in response
+        response,url=post('/catalog/scan');assert 'دون تغيير' in response and 'Unchanged' not in response
         page=get('/catalog?q=DEMO&year=2025&lang=ar')[0].decode()
         assert 'autocomplete="off"' in page and '/research/report?' in page and 'year=2025' in page
         assert 'direction' not in get('/catalog/pdf?id='+digest)[2]['Content-Disposition']
         assert get('/catalog/pdf?id='+digest+'&view=inline')[2]['Content-Disposition'].startswith('inline')
         params=dict(id=digest,return_query='q=DEMO&year=2025&page=1')
         report,url=post('/research/identity',**params,ticker='DEMO',year=2025,kind='standalone',frequency='annual',reviewer='Tester',note='Synthetic PDF title checked',confirmed='yes')
-        assert 'q=DEMO' in url and 'year=2025' in url
+        assert 'result=' in url and 'q=DEMO' not in url
+        assert 'q=DEMO' in report and 'year=2025' in report and digest in report
         report,url=post('/research/extract',**params,mode='text',pages=10,language='eng',confirmed='yes')
         assert '1000' in report and 'مرشح' in report
         # Candidates cannot enter the panel on their own.
@@ -56,7 +57,10 @@ def test_full_local_report_review_to_excel_restart(tmp_path):
         assert '60.00%' in page and '10.00%' in page and 'Unavailable' in page and '<pre>' not in page
         with pytest.raises(HTTPError) as err:post('/research/value',**params,field='assets',revision=0,value='999',currency='EGP',unit='units',page=1,reviewer='Tester',note='Stale',confirmed='yes')
         assert err.value.code==400
-        excel=get('/research/panel.xlsx')[0]
+        assert '10.00%' in get('/research/panel?companies=DEMO,OTHER&start=2024&end=2025&scope=standalone')[0].decode()
+        assert 'No reviewed financial values' in get('/research/panel?companies=OTHER')[0].decode()
+        with pytest.raises(HTTPError): get('/research/panel.xlsx?start=2026')
+        excel=get('/research/panel.xlsx?companies=DEMO&start=2025&end=2025&scope=standalone')[0]
         w=load_workbook(io.BytesIO(excel));rows=list(w['Panel'].values)
         record=dict(zip(rows[0],rows[1]));assert record['assets']=='1000' and record['net_margin']=='0.1' and record['balance_sheet_difference']=='0'
         assert w['Evidence'].max_row==6;w.close()
@@ -141,7 +145,7 @@ def test_large_folder_scan_repeat(tmp_path):
 def test_batch_and_public_search_http(tmp_path,monkeypatch):
     from nilefinreports import batch,network
     from re import search
-    monkeypatch.setattr(network,'discover',lambda url:[{'url':'https://example.org/report.pdf','label':'Synthetic public link','direct_pdf_hint':True}])
+    monkeypatch.setattr(network,'discover',lambda url, collector=None:[{'url':'https://example.org/report.pdf','label':'Synthetic public link','direct_pdf_hint':True}])
     srv=WorkspaceServer(tmp_path/'ws',port=0)
     base=srv.start()
     try:
@@ -158,4 +162,15 @@ def test_batch_and_public_search_http(tmp_path,monkeypatch):
         with pytest.raises(HTTPError):post('/research/search',dict(source='https://example.org/',confirmed='no'))
         with post('/research/search',dict(source='https://example.org/',confirmed='yes')) as r:
             assert 'Synthetic public link' in r.read().decode() and 'result=' in r.url
+        with post('/research/search-many',dict(sources='https://example.org/\nhttps://example.net/',confirmed='yes')) as r:
+            from html.parser import HTMLParser
+            class Links(HTMLParser):
+                def __init__(self): super().__init__(); self.hrefs=[]
+                def handle_starttag(self,tag,attrs):
+                    if tag=='a': self.hrefs.append(dict(attrs).get('href'))
+            html=r.read().decode();links=Links();links.feed(html)
+            # Check the rendered candidate links, not arbitrary URL substrings.
+            assert html.count('Synthetic public link')==2
+            assert links.hrefs.count('https://example.org/report.pdf')==2
+        with pytest.raises(HTTPError):post('/research/search-many',dict(sources='https://example.org/',confirmed='no'))
     finally:srv.stop()

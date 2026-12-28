@@ -75,10 +75,10 @@ def test_network_guard_child():
     assert 'socket denial enforced' in r.stdout
 
 def test_hybrid_native_and_scan(tmp_path):
-    pytest.importorskip('pypdfium2');pytest.importorskip('reportlab');pytest.importorskip('pypdf')
+    pytest.importorskip('pypdfium2');pytest.importorskip('pypdf')
     try:ocr.executable()
     except ValueError:pytest.skip('Tesseract unavailable')
-    from reportlab.pdfgen.canvas import Canvas
+    from nilefinreports.pdfwriter import Canvas
     from pypdf import PdfReader,PdfWriter
     p=tmp_path/'native.pdf';c=Canvas(str(p));c.drawString(80,750,'Total assets 1,250');c.save()
     w=PdfWriter();w.add_page(PdfReader(p).pages[0]);w.add_page(PdfReader(Path(__file__).parent/'fixtures/synthetic_scan.pdf').pages[0]);combined=tmp_path/'mixed.pdf';w.write(combined)

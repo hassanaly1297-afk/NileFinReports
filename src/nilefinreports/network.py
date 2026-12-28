@@ -4,6 +4,7 @@ import ssl
 import ipaddress
 import socket
 import time
+import threading
 from urllib.parse import urlsplit, urljoin, urldefrag
 from urllib.error import HTTPError
 from urllib.robotparser import RobotFileParser
@@ -66,13 +67,15 @@ class PinnedHTTPS(PinnedHTTP):
             raise
 
 class Collector:
-    def __init__(self, timeout=12, delay=1.0):
+    def __init__(self, timeout=12, delay=1.0, transfer_timeout=60):
         self.timeout = timeout
+        if not 0 < transfer_timeout <= 300: raise ValueError('Invalid transfer deadline')
+        self.transfer_timeout = transfer_timeout
         self.delay = max(1.0, delay)
         self.robots = {}
         self.last = 0.0
 
-    def _request(self, url, limit):
+    def _request(self, url, limit, *, extra_headers=None):
         url, addresses = resolve_public(url)
         p = urlsplit(url)
         time.sleep(max(0, self.delay - (time.monotonic() - self.last)))
@@ -80,20 +83,47 @@ class Collector:
         cls = PinnedHTTPS if p.scheme == 'https' else PinnedHTTP
         connection = cls(p.hostname, p.port or (443 if p.scheme == 'https' else 80), addresses, self.timeout)
         target = (p.path or '/') + ('?' + p.query if p.query else '')
+        watchdog = None
+        expired = threading.Event()
         try:
-            connection.request('GET', target, headers={'User-Agent': getattr(self,'agent',AGENT), 'Accept-Encoding': 'identity'})
+            headers={'User-Agent': getattr(self,'agent',AGENT), 'Accept-Encoding': 'identity'}
+            if extra_headers:headers.update(extra_headers)
+            connection.request('GET', target, headers=headers)
+            # Socket inactivity timeouts alone do not stop a server that drips
+            # bytes indefinitely. Bound header AND body reads on the pinned socket.
+            transport = connection.sock
+            def interrupt():
+                expired.set()
+                try: transport.shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+            watchdog = threading.Timer(self.transfer_timeout, interrupt)
+            watchdog.daemon = True
+            watchdog.start()
             with connection.getresponse() as response:
+                if expired.is_set(): raise TimeoutError('Public response deadline exceeded')
                 if response.status in (301,302,303,307,308):
                     return response.status, response.headers, b''
                 if response.status != 200:
                     raise HTTPError(url, response.status, response.reason, response.headers, None)
                 if response.headers.get('Content-Encoding','identity').lower() != 'identity':
                     raise ValueError('Unexpected content encoding')
-                data = response.read(limit + 1)
-                if len(data) > limit:
-                    raise ValueError('Response exceeds size limit')
-                return response.status, response.headers, data
+                data = bytearray()
+                while True:
+                    block = response.read1(min(65536,limit+1-len(data)))
+                    if expired.is_set(): raise TimeoutError('Public response deadline exceeded')
+                    if not block: break
+                    data.extend(block)
+                    if len(data)>limit: raise ValueError('Response exceeds size limit')
+                if response.length not in (None,0):
+                    raise ValueError('Incomplete public response')
+                return response.status, response.headers, bytes(data)
+        except (OSError,http.client.HTTPException) as exc:
+            # Windows aborts a blocked read with WSAECONNABORTED, whereas
+            # POSIX often returns EOF. Normalize only when our watchdog fired.
+            if expired.is_set():raise TimeoutError('Public response deadline exceeded') from exc
+            raise
         finally:
+            if watchdog is not None: watchdog.cancel()
             connection.close()
 
     def allowed(self, url):

@@ -111,8 +111,8 @@ def test_real_seed_accounts():
     assert (apple['net_income']/apple['revenue']).quantize(D('.0001'))==D('.2692')
 
 def test_pdf_index_cli(tmp_path,capsys):
-    pytest.importorskip('reportlab');pytest.importorskip('pypdf')
-    from reportlab.pdfgen.canvas import Canvas
+    pytest.importorskip('pypdf')
+    from nilefinreports.pdfwriter import Canvas
     p=tmp_path/'sample.pdf';pdf=Canvas(str(p));pdf.drawString(40,600,'Total assets 12345');pdf.showPage();pdf.drawString(40,600,'Revenue 6789');pdf.save()
     args=['--db',str(tmp_path/'index.db')]
     assert cli.main(args+['global-index-pdf',str(p),'--trusted-document','--source','https://example.org/example.pdf'])==0

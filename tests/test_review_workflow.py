@@ -8,7 +8,7 @@ import http.client
 from urllib.parse import urlencode
 from pathlib import Path
 import pytest
-from PIL import Image,ImageDraw,ImageFont
+import struct,zlib
 from nilefinreports import reviewdb,cell_pdf,globaldb,snapshot
 from nilefinreports.dashboard import handler_factory
 from http.server import ThreadingHTTPServer
@@ -20,10 +20,7 @@ REG={'page':1,'field':'assets','period':'2025','bbox':[.1,.2,.45,.3]}
 def review_case(tmp_path):
     if sys.platform!='linux' or not FONT.exists() or not ctypes.util.find_library('seccomp') or not ctypes.util.find_library('tesseract'):pytest.skip('Linux OCR prerequisites unavailable')
     p=tmp_path/'sample.pdf';db=tmp_path/'review.sqlite';reg=tmp_path/'regions.json';reg.write_text(json.dumps([REG]))
-    with Image.new('RGB',(1000,1000),'white') as image:
-        draw=ImageDraw.Draw(image);font=ImageFont.truetype(str(FONT),48)
-        for i,ch in enumerate('١٢٣٤٥٦'):draw.text((115+i*48,202),ch,font=font,fill='black')
-        image.save(p,'PDF',resolution=180)
+    p.write_bytes((Path(__file__).with_name('fixtures')/'independent_cell_scan.pdf').read_bytes())
     ctx=reviewdb.context('ABC','consolidated','EGP','units','https://example.org/filing.pdf')
     with reviewdb.database(db) as c:
         result=reviewdb.intake(c,p,[REG],ctx)
@@ -35,7 +32,16 @@ def test_full_review_lifecycle(review_case,tmp_path,capsys):
     with reviewdb.database(db) as c:
         r=reviewdb.get(c,ident);assert r['candidate']['glyph_candidate']=='123456' and r['status']=='pending' and not reviewdb.approved(c)['figures']
         for kind in ('page','cell'):
-            with Image.open(io.BytesIO(reviewdb.image(c,ident,kind))) as im:assert im.width>0 and im.height>0
+            raw=reviewdb.image(c,ident,kind);assert raw.startswith(b'\x89PNG\r\n\x1a\n')
+            pos=8;parts=[]
+            while pos<len(raw):
+                n=struct.unpack('>I',raw[pos:pos+4])[0];name=raw[pos+4:pos+8];data=raw[pos+8:pos+8+n]
+                assert struct.unpack('>I',raw[pos+8+n:pos+12+n])[0]==zlib.crc32(name+data)&0xffffffff
+                if name==b'IHDR':w,h=struct.unpack('>II',data[:8]);assert w>0 and h>0
+                if name==b'IDAT':parts.append(data)
+                pos+=n+12
+            pixels=zlib.decompress(b''.join(parts));assert len(pixels)==h*(w+1)
+            assert all(pixels[i*(w+1)]==0 for i in range(h))
         kw=dict(value='-123456.25',field='assets',period='2025',currency='EGP',unit='thousands',confirmed=True)
         with pytest.raises(ValueError,match='confirmation'):reviewdb.decide(c,ident,0,'accepted','Auditor','Source',**dict(kw,confirmed=False))
         r=reviewdb.decide(c,ident,0,'accepted','Auditor','Corrected source',**kw);assert r['revision']==1

@@ -5,6 +5,7 @@ from pathlib import Path
 import json,re
 from . import analysis,core,collection
 from .globaldb import numeric
+from .i18n import label, translator
 FIELDS=tuple(analysis.LABELS)+('prior_assets','prior_equity')
 RATIOS=tuple(k for k in analysis.ratios({}) if k!='warning')
 KEYS=('ticker','year','statement_type','currency')
@@ -43,7 +44,7 @@ def build(packets):
             'evidence':sorted(long,key=lambda x:(x['ticker'],x['year'],x['statement_type'],x['field'])),
             'warning':'Unbalanced annual reviewer-attested panel. No imputation, no automatic approval, no independent validation or first-known filing date. Compare fiscal dates, currencies, scope and restatements before modelling.'}
 
-def export(data,destination,kind):
+def export(data,destination,kind,*,lang='en'):
     dest=Path(destination)
     if dest.exists():raise ValueError('Refusing to overwrite output')
     if kind=='json':
@@ -58,17 +59,19 @@ def export(data,destination,kind):
         from openpyxl.styles import Font,PatternFill,Alignment
         from openpyxl.utils import get_column_letter
         wb=Workbook();wb.remove(wb.active)
+        tr=translator(lang);ar=lang=='ar'
         for name,rows in [('Panel',data['panel']),('Evidence',data['evidence'])]:
-            ws=wb.create_sheet(name); keys=list(rows[0]);ws.append(keys)
+            ws=wb.create_sheet(tr(name,'اللوحة البحثية' if name=='Panel' else 'الأدلة')); keys=list(rows[0]);ws.append([label(lang,k) for k in keys] if ar else keys)
+            ws.sheet_view.rightToLeft=ar
             for row in rows:
-                ws.append([row.get(k) for k in keys])
+                ws.append([label(lang,row.get(k)) if ar and k in ('statement_type','original_unit','field','status','point_in_time') else row.get(k) for k in keys])
                 # All input strings remain literal, preventing Excel formula injection.
                 for cell in ws[ws.max_row]:
                     if isinstance(cell.value,str):cell.data_type='s'
             for cell in ws[1]:cell.fill=PatternFill('solid',fgColor='13576B');cell.font=Font(bold=True,color='FFFFFF');cell.alignment=Alignment(wrap_text=True)
             ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
             for i,k in enumerate(keys,1):ws.column_dimensions[get_column_letter(i)].width=42 if k in ('document_sha256','evidence') else 20
-        info=wb.create_sheet('Read me');info.append(['Scope',data['warning']]);info.column_dimensions['B'].width=95;info['B1'].alignment=Alignment(wrap_text=True)
+        info=wb.create_sheet(tr('Read me'));info.sheet_view.rightToLeft=ar;info.append([tr('Scope','النطاق'),tr(data['warning'],'لوحة سنوية غير متوازنة لقيم راجعها المستخدم. دون تعويض للقيم المفقودة أو اعتماد آلي أو تحقق مستقل أو تاريخ إتاحة أول. قارن تواريخ الفترات والعملات ونوع القوائم والتعديلات قبل النمذجة.')]);info.column_dimensions['B'].width=95;info['B1'].alignment=Alignment(wrap_text=True)
         with dest.open('xb') as f:wb.save(f)
     else:raise ValueError('Unknown export format')
     return {'path':str(dest),'panel_rows':len(data['panel']),'evidence_rows':len(data['evidence'])}

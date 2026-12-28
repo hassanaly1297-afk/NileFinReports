@@ -12,9 +12,8 @@ import subprocess
 import sys
 import tempfile
 import coverage
-from PIL import Image, ImageDraw, ImageFont
 ROOT=Path(__file__).resolve().parents[1]
-CHILD='''import coverage,base64,json,sys,sqlite3.dump,zlib
+CHILD='''import coverage,base64,json,sys,sqlite3,zlib
 from nilefinreports.cell_pdf import worker
 cov=coverage.Coverage(data_file=None,branch=True,config_file=False,source=['nilefinreports'])
 cov.start()
@@ -35,10 +34,7 @@ def main():
     ref={'page':1,'field':'assets','period':'2025','bbox':[.1,.2,.45,.3]}
     with tempfile.TemporaryDirectory() as folder:
         p=Path(folder)/'synthetic.pdf'
-        with Image.new('RGB',(1000,1000),'white') as image:
-            font=ImageFont.truetype(fonts[0],48);draw=ImageDraw.Draw(image)
-            for i,c in enumerate('١٢٣٤٥٦'):draw.text((115+i*48,202),c,font=font,fill='black')
-            image.save(p,'PDF',resolution=180)
+        p.write_bytes((ROOT/'tests/fixtures/independent_cell_scan.pdf').read_bytes())
         report={}
         for name,raw,region in [('valid',p.read_bytes(),ref),('preview',p.read_bytes(),ref),('missing_page',p.read_bytes(),{**ref,'page':2}),('corrupt',b'%PDF-1.7\nnot a pdf',ref)]:
             proc=subprocess.run([sys.executable,'-c',CHILD,json.dumps([region]),name],input=raw,capture_output=True,check=True,timeout=180,env=env,cwd=ROOT)

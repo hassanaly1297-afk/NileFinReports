@@ -108,3 +108,21 @@ def test_real_matcher_pipeline_synthetic(tmp_path):
  meta=out/'match_summary.json';m=json.loads(meta.read_text());m['fact_evidence_sha256']=sha(f);meta.write_text(json.dumps(m))
  with pytest.raises(ValueError,match='Plan/value mismatch'):verify_delta(db,p,out.parent)
  with pytest.raises(ValueError,match='Summary digest mismatch'):rank_pending([p],[out.parent],tmp_path/'combined','2026q3')
+
+
+def test_frozen_restricted_dispatch_platform_and_arguments(monkeypatch,capsys):
+    import sys
+    import json
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'tools'))
+    import windows_entry
+    from nilefinreports import secure_pdf
+    calls=[]
+    monkeypatch.setattr(secure_pdf,'worker',lambda *args: calls.append(args) or {'restricted_worker':True})
+    monkeypatch.setattr(sys,'platform','linux')
+    assert windows_entry.dispatch(['-m','nilefinreports.secure_pdf','2','200','eng','3'])==0
+    assert calls==[(2,200,'eng',3)]
+    assert json.loads(capsys.readouterr().out)=={'restricted_worker':True}
+    monkeypatch.setattr(sys,'platform','win32')
+    assert windows_entry.dispatch(['-m','nilefinreports.secure_pdf','2','200','eng','3'])==2
+    assert len(calls)==1

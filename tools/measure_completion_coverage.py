@@ -2,7 +2,7 @@
 import base64, io, json, os, subprocess, sys
 from pathlib import Path
 import coverage
-from reportlab.pdfgen import canvas
+from nilefinreports import pdfwriter as canvas
 ROOT=Path(__file__).resolve().parents[1]
 (ROOT/'qa').mkdir(exist_ok=True)
 CHILD='''import coverage,base64,json,sys,sqlite3.dump,zlib

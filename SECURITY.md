@@ -55,3 +55,36 @@ with bounded in-memory result identifiers. The online discovery form
 requires consent and reuses the public-address and robots policy controls.
 This is not authenticated multi-user software, nor an independently audited
 desktop application.
+
+## Pillow dependency removal (RC17 closure)
+
+The GitHub advisory [CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+affects Pillow through 13.0.0. At the December 28, 2026 review the advisory had
+no released patched version. Earlier frozen-only exclusions were not enough;
+they left source installs exposed to the advisory.
+
+The closure implementation removes Pillow and its two transitive dependency
+paths (`pdfplumber`, `reportlab`) from **all** declared installation extras.
+PDFium renders PDF pages into bounded NumPy uint8 rasters. The OCR child
+writes its own P5/P6 PNM bytes rather than decoding arbitrary external images
+with Pillow. The restricted cell recognizer generates local font templates
+using PDFium. The ruled-table inspector uses PDFium's native coordinates; it
+abstains from fabricating cells in an unruled grid. Registry coverage exports
+and synthetic PDF fixtures use a small write-only PDF generator. Historical
+independent scanned fixtures remain unchanged.
+
+Security CI installs fresh runtime and all-extras development/build environments,
+requires `pip check` and absence of the `PIL` module, records pip-audit output,
+runs an independent OSV-backed audit, and generates SBOM artifacts. Frozen
+Windows builds also test absence of the entire Pillow package. There is no
+CVE ignore rule or fabricated patched version. Existing installations or
+external packages may still install Pillow independently; use an isolated
+clean environment and audit the actual deployed dependency closure.
+
+The nine low-level Bandit subprocess findings (B404/B603) are retained:
+trusted Tesseract executable selection or the current interpreter is passed as
+the executable, arguments are separate list items without a shell, OCR paths
+are bounded and the worker is time-limited; restricted workers consume PDF
+bytes via stdin. These measures do not prove safety of a compromised external
+Tesseract installation or arbitrary native code. The scanner's findings do
+not amount to a comprehensive native-binary or unknown-vulnerability guarantee.

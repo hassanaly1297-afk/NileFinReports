@@ -1,6 +1,6 @@
 # NileFinReports — دليل التشغيل العربي
 
-الإصدار `2.0.0rc16` مرشح إصدار بحثي، وليس Stable. النواة المحلية لا تتطلب قاعدة البيانات البحثية الخاصة ولا اشتراك ذكاء اصطناعي.
+الإصدار `2.0.0rc18` معاينة بحثية عامة مرشحة، وليس إصدارًا مستقرًا. أُزيلت اعتمادية Pillow، وطُوّر استخراج القيم المرشحة والتحليل والتعريب والنسخ الاحتياطي. مطابقة 18 قيمة في ثلاثة تقارير من عينة التطوير السابقة لا تعني اعتماد دقة OCR؛ يجب الرجوع إلى المستند الأصلي قبل الاعتماد. راجع [حدود الإصدار](docs/RC18_PUBLIC_PREVIEW.md) و[خارطة الطريق](ROADMAP_TO_STABLE.md). النواة المحلية لا تتطلب قاعدة البيانات البحثية الخاصة ولا اشتراك ذكاء اصطناعي.
 
 **الاستشهاد بإصدار RC16:** [DOI: 10.5281/zenodo.25457650](https://doi.org/10.5281/zenodo.25457650). [الإصدار السابق RC15](https://doi.org/10.5281/zenodo.25454174). استشهد أيضاً بمصادر البيانات الأصلية بصورة مستقلة.
 
@@ -47,7 +47,7 @@ nilefin copy-db backup.sqlite restored.sqlite --kind global
 
 استخدم أعمدة نموذج CSV في examples/global_seed_dated.csv. يمكن استيراد XLSX موثوق ذي ورقة واحدة وأعمدة مطابقة، بعد تثبيت `python -m pip install ".[research]"`، مع `--format xlsx --trusted-document`؛ لا تقبل الصيغ والملفات المضمنة. احفظ القيم كنص للحفاظ على دقة الكسور. تحقّق من المستند الأصلي قبل اعتماد أي رقم. النسخ والاستعادة إلى ملف جديد فقط، ولا تخلط بين السجل والقيم المالية وسجل مراجعة الخلايا.
 
-Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. اجتازت اختبارات Python على Windows وmacOS وLinux عبر GitHub Actions، ولكن لم تُختبر ملفات التثبيت والتشغيل الخاصة بـWindows بصورة مستقلة. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc16-py3-none-any.whl`.
+Windows: شغّل INSTALL_WINDOWS.bat ثم RUN_WINDOWS.bat. Linux: شغّل `sh INSTALL_LINUX.sh` ثم `sh RUN_LINUX.sh`. يمكن تحديد مسار مساحة العمل كوسيط. اجتازت اختبارات Python على Windows وmacOS وLinux عبر GitHub Actions، ولكن لم تُختبر ملفات التثبيت والتشغيل الخاصة بـWindows بصورة مستقلة. للاستخدام دون اتصال ثبّت Wheel المرفق باستخدام `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc18-py3-none-any.whl`.
 
 النسب المالية في الواجهة، والبحث والفرز والتصدير، وإدارة السجل متاحة محلياً؛ النماذج المالية المتقدمة وأدوات الاستيراد عبر CLI. استخراج PDF وOCR ومراجعة الخلايا تتطلب تبعيات إضافية ومراجعة بشرية. عزل المستندات غير الموثوقة مدعوم بشروط محددة على Linux فقط. OCR بدقة 99% والذكاء الاصطناعي التوليدي والمحركات البديلة والتحقق العلمي الشامل والبناء التنفيذي غير معتمدة. راجع README.md وdocs/USAGE.md وSECURITY.md. لا تعرّض الخادم المحلي للإنترنت.
 
@@ -76,3 +76,7 @@ nilefin --db data/EGX100_RESEARCH.sqlite dashboard --port 8765 --local-root "D:\
 
 [الإصدارات](https://github.com/hassanaly1297-afk/NileFinReports/releases) · [موقع التوثيق ودليل الاستخدام](https://hassanaly1297-afk.github.io/NileFinReports/)
 
+
+## الإصدار المرشح RC17
+
+تفتح نافذة التشغيل صفحة العمل الرئيسية لاستيراد ملفات PDF وفهرسة المجلدات ومراجعة الهوية والبحث في المصادر وتحليل Excel. لا تعتمد الأرقام المستخرجة آليًا. راجع [حدود الإصدار والتحديث](docs/RC17_ACCEPTANCE.md). الإصدار ليس Stable.

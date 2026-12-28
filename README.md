@@ -9,16 +9,21 @@ lets you explore the software before adding private documents.
 
 [Quick start](#quick-start-no-private-data-required) · [Arabic guide](README_AR.md) · [Documentation website](https://hassanaly1297-afk.github.io/NileFinReports/) · [Benchmark](docs/BENCHMARK.md) · [Releases](https://github.com/hassanaly1297-afk/NileFinReports/releases)
 
-**2.0.0rc16 · Research workflow candidate**  
-In a four-report Arabic pilot, the tool suggested the right reporting scope
-three times and abstained once. It recovered none of eight checked total-assets
-cells exactly. In a separate reviewer-selected development check, one of
-six cells was recovered and five withheld. Review every figure against its
-source before analysis.
+**2.0.0rc18 · Public Research Preview (release candidate)**
+
+This is not a Stable or production-certified release. RC18 includes Pillow-free
+PDF/OCR processing, layout-aware candidate extraction, expanded bilingual
+workflow, reviewed financial models, batch Excel round-trip and verified
+workspace backups. In the preceding RC17 development pilot, 18 selected
+financial values matched across three real reports. This was not a held-out
+accuracy benchmark; earlier pilots included abstentions and errors. Always
+verify extracted values against the original statements. See
+[RC18 scope and limitations](docs/RC18_PUBLIC_PREVIEW.md) and
+[roadmap to Stable](ROADMAP_TO_STABLE.md).
 
 **RC16 archived release:** [Zenodo DOI 10.5281/zenodo.25457650](https://doi.org/10.5281/zenodo.25457650). [All versions (concept DOI)](https://doi.org/10.5281/zenodo.25454173); [RC15 archive](https://doi.org/10.5281/zenodo.25454174). Cite the software and original financial data sources separately.
 
-## Researcher workflow (new in RC16)
+## Researcher workflow
 
 Open the Windows launcher, choose a report directory, and open the catalog.
 Indexing creates fingerprints only; it is not financial extraction. Add any
@@ -27,8 +32,7 @@ confirm the report identity, explicitly choose the extraction mode, examine
 candidate rows and transcribe values with a page, reviewer, currency and unit.
 Only the saved reviewer attestations enter the research panel. Download the
 reviewed panel/evidence workbook and use the separate Excel batch-ratio
-template for manually prepared data. The source-page discovery tool only
-suggests links after explicit consent to contact a public source.
+template for manually prepared data. Company/year discovery supports registry sources, SEC with a fair-access contact, and an optional authorized Brave key. Links are candidates only; confirm public access, identity and the original PDF before approval.
 
 [Workflow guide and limitations](docs/WORKFLOW_RC16.md) · [الدليل العربي](README_AR.md)
 
@@ -55,9 +59,9 @@ nilefin workspace my-demo --demo
 
 Open **http://127.0.0.1:8765** in your browser; Ctrl+C stops the local service. The demo includes a synthetic registry and 176 public SEC numeric records across four issuers. `--demo` requires a fresh workspace; restart with `nilefin workspace my-demo` (without `--demo`). To start an empty personal workspace instead, use `nilefin workspace my-research`. No historic SEC ZIPs, private data or API credentials are required. The workspace contains separate `reports.sqlite`, `global.sqlite` and `cell-reviews.sqlite` files. Keep them separate. Use `--init-only` to create databases without serving, and `--port 8766` if the default port is occupied.
 
-Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required for the patched optional Pillow dependency.
+Optional DuckDB/Parquet verified snapshots: see [analytics](docs/ANALYTICS.md). Python 3.11+ is required. OCR uses PDFium-rendered pixel buffers and bounded NumPy transforms; all declared installation extras are Pillow-free.
 
-For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc16-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument; opens a graphical launcher). Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Windows wrappers and macOS have not been executed locally. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
+For an offline core installation use a separately delivered Wheel: `python -m pip install --no-index --no-deps nilefinreports-2.0.0rc18-py3-none-any.whl`. Windows: `INSTALL_WINDOWS.bat`, then `RUN_WINDOWS.bat` (optional workspace argument; opens a graphical launcher). Linux: `sh INSTALL_LINUX.sh`, then `sh RUN_LINUX.sh`. These wrappers use a user-data workspace by default. Use only package assets explicitly listed and tested in the matching Release; native executable redistribution requires a separate security gate. The historical `START_WINDOWS.bat` and `start.sh` launch the private dataset edition when present; they are not required for a new installation.
 
 ```sh
 nilefin --db my-research/global.sqlite global-import my-facts.csv --format csv
@@ -115,3 +119,7 @@ nilefin research-panel reviewed-packets.json panel.xlsx --format xlsx
 Open http://127.0.0.1:8765/catalog?lang=en. Search by ticker/name, year and statement type; select a local PDF or source link and export filtered registers. A filename, hash match or OCR candidate is **not** an authenticity decision. Work with a private database copy. No cloud transfer; default scan checks file headers and content hashes without parsing; restricted Linux OCR remains optional. See [research workflow](docs/RESEARCH_CATALOG.md) for schemas and limits.
 
 Trusted OCR reports actual OS resource-limit support; macOS may report unavailable caps and Windows has no POSIX resource limits. Do not process untrusted PDFs with this mode. The restricted Linux workflow remains separate.
+
+## RC17 workspace candidate
+
+The launcher opens the local workspace home for PDF import, folder indexing, report review, online source intake and Excel batch analysis. See [scope and upgrade notes](docs/RC17_ACCEPTANCE.md). RC17 is not yet a Stable release.

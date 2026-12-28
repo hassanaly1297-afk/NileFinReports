@@ -86,7 +86,7 @@ def test_pagination(db):
     with pytest.raises(ValueError): render(db,'token',2025,2025,lang='xx')
 
 def test_table_coordinates(tmp_path):
-    from reportlab.pdfgen.canvas import Canvas
+    from nilefinreports.pdfwriter import Canvas
     p=tmp_path/'table.pdf'; c=Canvas(str(p));c.drawString(50,700,'Total assets 1250');c.save()
     r=tables.extract(p,trusted=True);assert r['pages'][0]['words'][0]['text']=='Total' and len(r['pages'][0]['words'][0]['bbox'])==4
     assert r['status']=='candidate'

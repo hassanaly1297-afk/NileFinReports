@@ -37,9 +37,8 @@ def export(con,path,fmt,start=2021,end=2025):
         for cell in ws[1]: cell.font=Font(color='FFFFFF',bold=True); cell.fill=PatternFill('solid',fgColor='12394D')
         with path.open('xb') as f: wb.save(f)
     elif fmt=='pdf':
-        from reportlab.lib.pagesizes import A4
-        from reportlab.pdfgen import canvas
-        from collections import Counter
+        from . import pdfwriter as canvas
+        from .pdfwriter import A4
         with path.open('xb') as f:
             pdf=canvas.Canvas(f,pagesize=A4)
             pdf.setTitle('NileFinReports coverage summary')

@@ -7,3 +7,5 @@
 - Resolve outstanding line/branch coverage and accessibility gaps. Publish prerelease results honestly; do not label Stable until gates pass.
 
 RC9: Egyptian local research workflow shipped as candidate. Outstanding: full original report collection and independent validation; live provider/DB tests; complete DTS and platform/installer release validation.
+
+See [Roadmap to Stable](ROADMAP_TO_STABLE.md) for prioritized acceptance evidence.

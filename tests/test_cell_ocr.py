@@ -27,30 +27,29 @@ def test_region_response_is_candidate_only():
 
 
 def test_glyph_blank_and_synthetic():
-    from PIL import Image,ImageFont,ImageDraw
+    from nilefinreports.raster import Raster
     fonts=glob.glob('/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf')
     if not fonts:pytest.skip('Local Arabic font is not installed')
     model=GlyphRecognizer()
-    with Image.new('RGB',(500,64),'white') as image:
+    import pypdfium2 as pdfium
+    with Raster.new('RGB',(500,64),'white') as image:
         assert model.read(image)['value'] is None
-        font=ImageFont.truetype(fonts[0],32); draw=ImageDraw.Draw(image)
-        for i,c in enumerate('١٢٣٤٥٦٧٨٩٠'):draw.text((10+i*42,0),c,font=font,fill='black')
-        result=model.read(image)
-        assert result['value']=='1234567890',result
-    with Image.new('RGB',(1801,30),'white') as image:
+    doc=pdfium.PdfDocument(Path(__file__).with_name('fixtures')/'independent_digit_scan.pdf')
+    page=doc[0];bitmap=page.render()
+    try:
+        result=model.read(Raster.from_bitmap(bitmap));assert result['value']=='1234567890',result
+    finally:bitmap.close();page.close();doc.close()
+    with Raster.new('RGB',(1801,30),'white') as image:
         with pytest.raises(ValueError,match='pixel budget'):model.read(image)
 
 
 @pytest.mark.skipif(sys.platform!='linux' or not ctypes.util.find_library('seccomp') or not ctypes.util.find_library('tesseract'),reason='Linux restricted worker required')
 def test_cell_pdf_real_process_and_provenance(tmp_path):
-    from PIL import Image,ImageFont,ImageDraw
+    from nilefinreports.raster import Raster
     fonts=glob.glob('/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf')
     if not fonts:pytest.skip('Local Arabic font is not installed')
     p=tmp_path/'image.pdf';reg=region(bbox=[.1,.2,.45,.3])
-    with Image.new('RGB',(1000,1000),'white') as image:
-        font=ImageFont.truetype(fonts[0],48);draw=ImageDraw.Draw(image)
-        for i,c in enumerate('١٢٣٤٥٦'):draw.text((115+i*48,202),c,font=font,fill='black')
-        image.save(p,'PDF',resolution=180)
+    p.write_bytes((Path(__file__).with_name('fixtures')/'independent_cell_scan.pdf').read_bytes())
     result=cell_pdf.extract(p,[reg],180)
     assert result['restricted_worker'] is True and result['sha256']==hashlib.sha256(p.read_bytes()).hexdigest()
     row=result['cells'][0];assert row['review_required'] and row['status']=='candidate'
