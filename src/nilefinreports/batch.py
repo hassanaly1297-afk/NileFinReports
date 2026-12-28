@@ -52,7 +52,9 @@ def from_file(path,trusted=False):
     if p.suffix.lower()=='.csv':return from_text(p.read_text(encoding='utf-8-sig'))
     if p.suffix.lower()=='.xlsx':
         from .excel_import import rows
-        return calculate(rows(p,trusted=trusted,columns=FIELDS,numeric_fields=set(panel.FIELDS)|{'year'}))
+        return calculate(rows(p,trusted=trusted,columns=FIELDS,numeric_fields=set(panel.FIELDS)|{'year'},
+                              input_sheet='Financial Data',
+                              allowed_sheets=('Financial Data','Financial Ratios','Read me','Missing Data')))
     raise ValueError('Use CSV or trusted XLSX')
 
 
@@ -78,6 +80,22 @@ def workbook(rows=None):
         for text in ('Manual inputs only; no independent validation.','Ratios use same-period, same-currency and same-unit data supplied by the user.','Blank outputs mean unavailable or zero denominator. Rate ratios are decimals (0.10 = 10%).','Do not compare currencies, fiscal dates or statement scope without reconciliation.'):
             guide.append([text])
         guide.column_dimensions['A'].width=105
+        raw=wb.create_sheet('Financial Data')
+        raw.append(list(FIELDS))
+        missing=wb.create_sheet('Missing Data')
+        missing.append(['ticker','year','statement_type','field'])
+        for r in rows:
+            raw.append([r[k] if r[k] is not None else '' for k in FIELDS])
+            for cell in raw[raw.max_row]:
+                if isinstance(cell.value,str):cell.data_type='s'
+            for key in panel.FIELDS:
+                if r[key] in ('',None):missing.append([r['ticker'],r['year'],r['statement_type'],key])
+        for sheet in (raw,missing):
+            for i,cell in enumerate(sheet[1],1):
+                cell.fill=PatternFill('solid',fgColor='144A65');cell.font=Font(bold=True,color='FFFFFF')
+                sheet.column_dimensions[get_column_letter(i)].width=28
+            sheet.freeze_panes='A2';sheet.auto_filter.ref=sheet.dimensions
+        guide.append(['Reimport this workbook: only the Financial Data sheet is read; ratios are recalculated, not trusted.'])
     ws.freeze_panes='A2';ws.auto_filter.ref=f'A1:{get_column_letter(len(fields))}{ws.max_row}'
     buf=io.BytesIO();wb.save(buf);return buf.getvalue()
 

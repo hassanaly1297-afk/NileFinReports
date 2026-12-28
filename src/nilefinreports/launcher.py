@@ -20,11 +20,20 @@ def default_directory():
 
 def open_workspace(service):
     """Only launch the browser after the loopback server has started."""
-    from urllib.request import urlopen
+    from http.client import HTTPConnection
+    from urllib.parse import urlsplit
     address = service.start() + '/home'
-    with urlopen(address, timeout=10) as response:
-        if response.status != 200:
-            raise ValueError('Workspace did not become ready')
+    parsed=urlsplit(address)
+    if parsed.scheme!='http' or parsed.hostname!='127.0.0.1' or parsed.username or parsed.password or parsed.path!='/home' or parsed.query or parsed.fragment or not parsed.port:
+        raise ValueError('Unexpected local workspace address')
+    # Explicit loopback socket; no environment proxies or redirect following.
+    conn=HTTPConnection('127.0.0.1',parsed.port,timeout=10)
+    try:
+        conn.request('GET','/home')
+        with conn.getresponse() as response:
+            if response.status != 200:
+                raise ValueError('Workspace did not become ready')
+    finally: conn.close()
     return address, webbrowser.open(address)
 
 

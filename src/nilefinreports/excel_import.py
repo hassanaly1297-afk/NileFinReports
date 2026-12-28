@@ -5,7 +5,7 @@ import zipfile
 from .globaldb import FIELDS
 
 
-def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"value"})):
+def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"value"}), input_sheet=None, allowed_sheets=()):
     if trusted is not True:
         raise ValueError('XLSX parsing requires --trusted-document; use CSV for untrusted input')
     p=Path(path)
@@ -35,9 +35,14 @@ def rows(path, *, trusted=False, columns=FIELDS, numeric_fields=frozenset({"valu
     except (zipfile.BadZipFile, KeyError, OSError) as exc:
         raise ValueError('Invalid XLSX workbook') from exc
     try:
-        if len(book.worksheets)!=1:
-            raise ValueError('Use exactly one worksheet with canonical fact columns')
-        sheet=book.worksheets[0]
+        if len(book.worksheets)==1:
+            sheet=book.worksheets[0]
+        elif input_sheet and input_sheet in book.sheetnames and set(book.sheetnames)<=set(allowed_sheets):
+            # Only the canonical raw-data sheet is read; calculated output
+            # sheets are never trusted as inputs.
+            sheet=book[input_sheet]
+        else:
+            raise ValueError('Use exactly one worksheet with canonical fact columns or an exported batch workbook')
         if sheet.max_row is None or sheet.max_column is None or sheet.max_row>100001 or sheet.max_column!=len(columns):
             raise ValueError('Expected canonical columns and at most 100,000 rows')
         # Ignore potentially misleading declared dimensions; verify actual row width and count.

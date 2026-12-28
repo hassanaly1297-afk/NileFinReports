@@ -162,6 +162,14 @@ def test_batch_and_public_search_http(tmp_path,monkeypatch):
         with post('/research/search',dict(source='https://example.org/',confirmed='yes')) as r:
             assert 'Synthetic public link' in r.read().decode() and 'result=' in r.url
         with post('/research/search-many',dict(sources='https://example.org/\nhttps://example.net/',confirmed='yes')) as r:
-            html=r.read().decode();assert html.count('Synthetic public link')==2 and 'https://example.net/' in html
+            from html.parser import HTMLParser
+            class Links(HTMLParser):
+                def __init__(self): super().__init__(); self.hrefs=[]
+                def handle_starttag(self,tag,attrs):
+                    if tag=='a': self.hrefs.append(dict(attrs).get('href'))
+            html=r.read().decode();links=Links();links.feed(html)
+            # Check the rendered candidate links, not arbitrary URL substrings.
+            assert html.count('Synthetic public link')==2
+            assert links.hrefs.count('https://example.org/report.pdf')==2
         with pytest.raises(HTTPError):post('/research/search-many',dict(sources='https://example.org/',confirmed='no'))
     finally:srv.stop()

@@ -4,6 +4,13 @@ from nilefinreports.cli import main
 
 def dispatch(argv=None):
     args=list(sys.argv[1:] if argv is None else argv)
+    if args==['--verify-image-math-excluded']:
+        # Compensating mitigation for the frozen bundle only; not a pip-audit waiver.
+        from importlib.util import find_spec
+        for module in ('PIL.ImageMath','PIL._imagingmath'):
+            if find_spec(module) is not None:
+                print('Unneeded ImageMath component present: '+module,file=sys.stderr);return 2
+        print('ImageMath Python and native modules absent');return 0
     if args[:2]==['-m','nilefinreports.ocr']:
         from nilefinreports.ocr import worker
         try:
