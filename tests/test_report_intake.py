@@ -1,5 +1,6 @@
 """Regression tests for the real local browser endpoints, with synthetic fixture PDFs."""
 import io
+import hashlib
 import re
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
@@ -46,7 +47,9 @@ def test_managed_import_dedup_and_restart(tmp_path):
         with upload(token,[('Company (TEST) 2025 annual standalone.pdf',raw)]) as resp:
             page=resp.read().decode(); url=resp.url
         assert 'new_ticker' in page and 'value="TEST"' in page
-        digest=re.search(r'id=([0-9a-f]{64})',url).group(1)
+        assert 'result=' in url and 'id=' not in url
+        digest=hashlib.sha256(raw).hexdigest()
+        assert digest in page
         with upload(token,[('copy.pdf',raw)]):pass
         with urlopen(base+'/catalog/pdf?id='+digest+'&view=inline') as resp:
             assert resp.read()==raw and resp.headers['Content-Disposition'].startswith('inline')

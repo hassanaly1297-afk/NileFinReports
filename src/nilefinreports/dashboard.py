@@ -14,7 +14,7 @@ from pathlib import Path
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie, CookieError
-from urllib.parse import parse_qs, quote, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from . import core, registry, research_ui, batch
 from .analysis import ratios
 from .i18n import translator, translate, label, error_message
@@ -186,23 +186,28 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             if download: self.send_header('Content-Disposition',f'attachment; filename="{download}"')
             elif inline: self.send_header('Content-Disposition',f'inline; filename="{inline}"')
             self.end_headers(); self.wfile.write(body)
-        def redirect(self,path):
-            # Only internal view routes are valid destinations. Encode any raw
-            # header delimiters at the sink, even if every caller already uses
-            # urlencode. Never permit an authority, scheme or external redirect.
-            target=urlsplit(path)
-            if target.scheme or target.netloc or target.fragment or target.path not in (
+        def redirect(self,route,result=None):
+            # The header contains a fixed local route, a literal locale and,
+            # when needed, a cryptographically generated server-side result ID.
+            # Request-derived report IDs and filters never enter this header.
+            # They are retained in the bounded result cache and resolved on GET.
+            if route not in (
                 '/', '/catalog', '/research/report', '/research/import-result',
                 '/research/project-result', '/research/models-result',
                 '/research/batch-result', '/research/provider-result',
                 '/research/search-many-result', '/research/search-result', '/ratios/result',
             ):
                 raise ValueError('Invalid redirect')
-            if any(ord(char)<32 or ord(char)==127 for char in path):
-                raise ValueError('Invalid redirect')
+            if result is not None and not re.fullmatch('[0-9a-f]{32}',result):
+                raise ValueError('Invalid result')
+            location=route+('?lang=ar' if self.language=='ar' else '?lang=en')
+            if result is not None:
+                location+='&result='+result
             self.send_response(303);self.locale_cookie()
-            self.send_header('Location',quote(path,safe='/?:=&%+,-._~'))
+            self.send_header('Location',location)
             self.send_header('Cache-Control','no-store');self.end_headers()
+        def report_redirect(self,digest,params):
+            return self.redirect('/research/report',remember(('report-nav',digest,params)))
         def valid_host(self):
             hosts = self.headers.get_all('Host', [])
             return len(hosts) == 1 and hosts[0] in (f'127.0.0.1:{port}', f'localhost:{port}')
@@ -212,6 +217,19 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
             try:
                 u=urlsplit(self.path); q=parse_qs(u.query,max_num_fields=32); get=lambda k,d='':q.get(k,[d])[0]
                 self.set_language(get('lang',self.language));lang=self.language;tr=translator(lang);self.locale_selected='lang' in q and u.path not in ('/catalog/pdf','/cells/image','/research/intake.js')
+                if u.path=='/research/report' and not get('id') and get('result'):
+                    with result_lock: nav=results.get(get('result'))
+                    if not nav or nav[0]!='report-nav':
+                        return self.failure('Result expired; open the catalog',status=404)
+                    q={k:[v] for k,v in nav[2].items()}
+                    q.update(id=[nav[1]],lang=[lang])
+                    self.path='/research/report?'+urlencode({k:v[0] for k,v in q.items()})
+                if u.path=='/catalog' and get('result'):
+                    with result_lock: saved=results.get(get('result'))
+                    if saved and saved[0]=='scan' and len(saved)>2:
+                        for k,v in saved[2].items():
+                            if k not in q:q[k]=[v]
+                        self.path='/catalog?'+urlencode({k:v[0] for k,v in q.items()})
                 if u.path=='/research/intake.js':
                     from .intake_ui import SCRIPT
                     return self.send(SCRIPT,'text/javascript; charset=utf-8')
@@ -449,10 +467,10 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         return self.send(json.dumps([(name,kind,digest,error_message(lang,reason) if reason else '') for name,kind,digest,reason in outcomes],ensure_ascii=False),'application/json; charset=utf-8')
                     if len(files)==1 and get('folder_picker')!='yes':
                         if outcomes[0][2]:
-                            return self.redirect('/research/report?'+urlencode({'id':outcomes[0][2],'lang':lang}))
+                            return self.report_redirect(outcomes[0][2],{})
                         raise ValueError(outcomes[0][3] or 'PDF not imported')
                     rid=remember(('intake',outcomes))
-                    return self.redirect('/research/import-result?'+urlencode({'lang':lang,'result':rid}))
+                    return self.redirect('/research/import-result',rid)
                 if self.path=='/research/project':
                     if get('confirmed')!='yes':raise ValueError('Confirm project scope before creating cases')
                     first=core.year_value(get('start'));last=core.year_value(get('end'))
@@ -462,7 +480,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     with core.database(db) as con:
                         project=collection.create_project_cases(con,get('name'),tickers,range(first,last+1),scopes)
                     rid=remember(('project',project))
-                    return self.redirect('/research/project-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/project-result',rid)
                 if self.path=='/research/models':
                     from . import financial_models
                     if get('confirmed')!='yes':raise ValueError('Confirm annual, comparable, same-currency and same-unit reviewed inputs')
@@ -471,7 +489,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         public_manufacturing=get('public_manufacturing')=='yes',ordinary_only=get('ordinary_only')=='yes',
                         nonfinancial=get('nonfinancial')=='yes',monetary_scale=int(get('monetary_scale')))
                     rid=remember(('models',result))
-                    return self.redirect('/research/models-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/models-result',rid)
                 if self.path=='/research/batch-upload':
                     if get('confirmed')!='yes' or len(files)!=1:raise ValueError('Select one trusted workbook and confirm reviewed inputs')
                     from tempfile import TemporaryDirectory
@@ -481,11 +499,11 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         path=Path(tmp)/('batch'+suffix);path.write_bytes(files[0][1])
                         rows=batch.from_file(path,trusted=True)
                     rid=remember(('batch',rows))
-                    return self.redirect('/research/batch-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/batch-result',rid)
                 if self.path=='/research/batch':
                     if get('confirmed')!='yes':raise ValueError('Confirm reviewed inputs')
                     rid=remember(('batch',batch.from_text(get('data'))))
-                    return self.redirect('/research/batch-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/batch-result',rid)
                 if self.path=='/research/provider-search-many':
                     if get('confirmed')!='yes':raise ValueError('Confirm public site access')
                     from . import discovery
@@ -504,7 +522,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                         errors.extend(group['errors'])
                     data={'candidates':list(unique.values())[:500],'errors':errors,'warning':tr('Batch results are candidate links; review original issuer, year and scope.')}
                     rid=remember(('provider',data))
-                    return self.redirect('/research/provider-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/provider-result',rid)
                 if self.path=='/research/provider-search':
                     if get('confirmed')!='yes':raise ValueError('Confirm public site access')
                     from . import discovery
@@ -512,7 +530,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     data=discovery.search(get('company'),ticker=get('ticker'),country=get('country'),
                                           years=years,scope=get('scope'),provider=get('provider'),language=lang)
                     rid=remember(('provider',data))
-                    return self.redirect('/research/provider-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/provider-result',rid)
                 if self.path=='/research/search-many':
                     if get('confirmed')!='yes':raise ValueError('Confirm public site access')
                     from .network import discover_many
@@ -521,14 +539,14 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     rows=discover_many(urls)
                     if any(len(r['candidates'])>500 for r in rows): raise ValueError('Too many source links; use more specific pages')
                     rid=remember(('search-many',rows))
-                    return self.redirect('/research/search-many-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/search-many-result',rid)
                 if self.path=='/research/search':
                     if get('confirmed')!='yes':raise ValueError('Confirm public site access')
                     from .network import discover
                     rows=discover(get('source'))
                     if len(rows)>500:raise ValueError('Too many links; choose a more specific page')
                     rid=remember(('search',rows))
-                    return self.redirect('/research/search-result?'+urlencode({'result':rid,'lang':lang}))
+                    return self.redirect('/research/search-result',rid)
                 if self.path in ('/catalog/scan','/research/folder'):
                     if self.path=='/research/folder':
                         if get('confirmed')!='yes':raise ValueError('Confirm access to this local directory')
@@ -544,10 +562,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                                 con.execute('INSERT OR IGNORE INTO report_folders VALUES (?,?)',(str(scan_root),collection.now()))
                             result=collection.scan(con,scan_root,limit=collection.MAX_FILES)
                     finally:scan_lock.release()
-                    rid=remember(('scan',result))
                     prior=parse_qs(get('return_query'),max_num_fields=10)
                     params={k:prior.get(k,[''])[0] for k in ('q','year','kind','status','frequency','page')}
-                    return self.redirect('/catalog?'+urlencode({**params,'lang':lang,'result':rid}))
+                    return self.redirect('/catalog',remember(('scan',result,params)))
                 if self.path in ('/research/identity','/research/extract','/research/value'):
                     digest=get('id')
                     with core.database(db) as con:
@@ -570,7 +587,7 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     # Preserve only named catalog filters, never accept a redirect destination.
                     prior=parse_qs(get('return_query'),max_num_fields=10)
                     params={k:prior.get(k,[''])[0] for k in ('q','year','kind','status','frequency','page')}
-                    return self.redirect('/research/report?'+urlencode({**params,'id':digest,'lang':lang}))
+                    return self.report_redirect(digest,params)
                 with core.database(db) as con:
                     if self.path=='/company': core.add_company(con,get('ticker'),get('ar'),get('en'))
                     elif self.path=='/report': core.add_report(con,*(get(k) for k in ('ticker','year','kind','url','source')))
@@ -579,9 +596,9 @@ def handler_factory(db,token,port,global_db=None,review_db=None,local_root=None)
                     elif self.path=='/restore': core.set_exclusion(con,get('ticker'),get('year'),get('kind'))
                     elif self.path=='/ratios':
                         result=ratios({k:v[0] for k,v in q.items() if k not in ('csrf','lang')})
-                        return self.redirect('/ratios/result?'+urlencode({'lang':lang,'result':remember(('ratios',result))}))
+                        return self.redirect('/ratios/result',remember(('ratios',result)))
                     else: return self.failure('Not found',status=404)
-                self.redirect('/?lang='+lang)
+                self.redirect('/')
             except (ValueError,TypeError,OSError,sqlite3.Error,ArithmeticError,http.client.HTTPException) as e: return self.failure(e,status=400)
     return Handler
 

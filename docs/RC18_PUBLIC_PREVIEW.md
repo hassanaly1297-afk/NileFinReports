@@ -9,7 +9,7 @@ The verified RC17 baseline was commit `007383ad21b8fe395d4b4b8ee42d5720f991ef74`
 ## Changes prepared for RC18
 
 - Pillow-free declared dependencies and bounded raster pipeline; layout-aware financial extraction produces candidates only, never automatic approvals.
-- Local-first Arabic/English UI, persistent locale, safer literal locale cookie and local-only percent-encoded redirects.
+- Local-first Arabic/English UI, persistent locale, safer literal locale cookie and local-only redirects with opaque server-generated result identifiers (request-derived filters stay in bounded server memory).
 - Reviewed Excel batch results, models, multi-year research cases and verified backup/restore copies.
 - Registry and disclosure link discovery; SEC requires a contact email, Brave requires an authorized API key. General discovery and independent real-site acceptance remain incomplete.
 - Native Windows one-click launcher and bundled OCR were tested on the preceding build runner. No native bundle is approved for publication until its own native CVE assessment and package-specific checks pass.

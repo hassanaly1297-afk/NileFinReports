@@ -45,7 +45,8 @@ def test_full_local_report_review_to_excel_restart(tmp_path):
         assert get('/catalog/pdf?id='+digest+'&view=inline')[2]['Content-Disposition'].startswith('inline')
         params=dict(id=digest,return_query='q=DEMO&year=2025&page=1')
         report,url=post('/research/identity',**params,ticker='DEMO',year=2025,kind='standalone',frequency='annual',reviewer='Tester',note='Synthetic PDF title checked',confirmed='yes')
-        assert 'q=DEMO' in url and 'year=2025' in url
+        assert 'result=' in url and 'q=DEMO' not in url
+        assert 'q=DEMO' in report and 'year=2025' in report and digest in report
         report,url=post('/research/extract',**params,mode='text',pages=10,language='eng',confirmed='yes')
         assert '1000' in report and 'مرشح' in report
         # Candidates cannot enter the panel on their own.

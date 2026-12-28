@@ -72,3 +72,36 @@ def test_locale_cookie_and_redirect_headers_are_not_injectable(tmp_path):
         assert result.value.headers.get('X-Injected') is None
     finally:
         service.stop()
+
+
+def test_catalog_post_redirect_retains_filters_without_reflecting_request(tmp_path):
+    import re
+    from urllib.error import HTTPError
+    from urllib.parse import urlencode
+    from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    root=tmp_path/'reports';root.mkdir()
+    service=launcher.WorkspaceServer(tmp_path/'workspace',root=root,port=0)
+    base=service.start()
+    opener=build_opener(ProxyHandler({}),NoRedirect())
+    try:
+        with opener.open(base+'/catalog?lang=en') as response:
+            csrf=re.search(r'name="csrf" value="([0-9a-f]+)"',response.read().decode()).group(1)
+        filters=urlencode({'q':'DEMO\r\nX-Injected: test','year':'2025','page':'1'})
+        with pytest.raises(HTTPError) as result:
+            opener.open(Request(base+'/catalog/scan',data=urlencode({
+                'csrf':csrf,'lang':'en','return_query':filters
+            }).encode()))
+        assert result.value.code==303
+        location=result.value.headers['Location']
+        assert re.fullmatch(r'/catalog\?lang=en&result=[0-9a-f]{32}',location)
+        assert result.value.headers.get('X-Injected') is None
+        with opener.open(base+location) as response:
+            page=response.read().decode()
+        assert '2025' in page and 'DEMO' in page
+    finally:
+        service.stop()

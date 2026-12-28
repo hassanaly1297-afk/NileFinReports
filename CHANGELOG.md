@@ -3,7 +3,7 @@
 - Remove Pillow and indirect image-processing dependencies; use bounded PDFium/NumPy raster processing.
 - Add layout-aware Arabic/English financial candidate extraction, comparative-year safeguards, 44 tested financial indicators, bilingual batch workbooks, project cases and verified workspace backup/restore.
 - Expand company/year discovery and signed-off source-link review without transmitting user reports; strengthen network deadlines and exact archive integrity checks.
-- Use fixed literal locale cookies, reject non-local redirect routes and header delimiters, and percent-encode redirect headers.
+- Use fixed literal locale cookies, use fixed local redirect routes and opaque server-generated result IDs; keep request filters and report identity in bounded server memory, outside HTTP headers.
 - Scope: manual financial verification remains required. No Stable claim, independent accuracy claim or unverified native distribution. See [the release scope](docs/RC18_PUBLIC_PREVIEW.md).
 
 ## 2.0.0rc17 — workspace acceptance candidate
