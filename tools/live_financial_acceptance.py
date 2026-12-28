@@ -16,7 +16,7 @@ SOURCES = (
     ('JUFO_AR','https://www.juhayna.com/ar/annual-reports/'),
     ('ETEL','https://ir.te.eg/en/FinancialInformation/AnnualReports'),
 )
-JUFO = 'https://www.juhayna.com/app/uploads/2025/06/1749998054_758_24152833_jufoar24englishfinal.pdf'
+JUFO = 'https://www.juhayna.com/app/uploads/2025/11/1749998054_758_24152833_jufoar24englishfinal.pdf'
 EXPECTED = {'revenue':'24303','gross_profit':'7390','net_income':'2735'}
 
 
@@ -48,6 +48,20 @@ def main(output):
             for field,value in EXPECTED.items():
                 found[field]=any(row['field']==field and row['page']==18 and value in row['number_tokens'] for row in pages['candidates'])
             result['candidate_recall']=found
+            from nilefinreports import core, report_library, ocr
+            managed=Path(temp)/'imported-reports';managed.mkdir()
+            with core.database(Path(temp)/'registry.sqlite') as con:
+                digest=report_library.import_pdf(con,managed,'JUFO 2024 annual consolidated.pdf',p.read_bytes(),result['url'])
+                result['imported_digest_matches']=digest==result['sha256']
+                result['identity_status']=con.execute('SELECT status FROM local_documents WHERE sha256=?',(digest,)).fetchone()[0]
+            try:
+                scanned=ocr.extract(p,1,'eng',200,trusted=True,hybrid=False,start_page=18)
+                result['ocr_page_18_candidate_recall']={
+                    field:any(row['field']==field and row['page']==18 and value in row['number_tokens'] for row in scanned['candidates'])
+                    for field,value in EXPECTED.items()
+                }
+                result['ocr_pages_processed']=scanned['pages_processed']
+            except Exception as exc: result['ocr_error']=f'{type(exc).__name__}: {exc}'
             result['scope']='Literal candidate recall on page 18, not selected-value accuracy'
             result['independent_net_margin']=str(Decimal(EXPECTED['net_income'])/Decimal(EXPECTED['revenue']))
             result['application_net_margin']=analysis.ratios(EXPECTED)['net_margin']
@@ -57,7 +71,7 @@ def main(output):
     Path(output).write_text(json.dumps(evidence,ensure_ascii=False,indent=2),encoding='utf-8')
     # An unsuccessful or incomplete real check fails CI; never convert to a mock pass.
     ok=all('error' not in item and item.get('candidate_count',0)>0 for item in evidence['sources'])
-    ok=ok and all('error' not in item and item.get('ratio_match') and all(item.get('candidate_recall',{}).values()) for item in evidence['downloads'])
+    ok=ok and all('error' not in item and not item.get('ocr_error') and item.get('ratio_match') and item.get('imported_digest_matches') and all(item.get('candidate_recall',{}).values()) and all(item.get('ocr_page_18_candidate_recall',{}).values()) for item in evidence['downloads'])
     return 0 if ok else 1
 
 
