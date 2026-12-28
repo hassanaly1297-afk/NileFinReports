@@ -53,7 +53,10 @@ jobs:
         run: |
           $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
           if (!(Test-Path $csc)) { throw 'Windows .NET Framework compiler not found' }
-          & $csc /nologo /target:winexe /reference:System.Windows.Forms.dll "/out:$PWD/StartWindows.exe" tools/StartWindows.cs
+          $source = Join-Path $PWD 'tools\StartWindows.cs'
+          $launcher = Join-Path $PWD 'StartWindows.exe'
+          if (!(Test-Path $source)) { throw 'Launcher source missing' }
+          & $csc /nologo /target:winexe /reference:System.Windows.Forms.dll "/out:$launcher" $source
           if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
       - name: Package user-facing entry point
         run: python tools/portable_package.py dist/NileFinReports portable/NileFinReports-Windows-Candidate windows --launcher StartWindows.exe

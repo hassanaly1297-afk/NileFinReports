@@ -72,7 +72,7 @@ def run(out, chromium=None):
                 # switch must retain document ID and all selected catalog filters.
                 visit('/home','ar')
                 form=page.locator('form[action="/research/upload"]').filter(has=page.locator('input[type=file]:not([webkitdirectory])'))
-                form.locator('input[name=files]').set_input_files(str(pdf));form.get_by_role('button').click()
+                form.locator('input[name=files]').set_input_files(str(pdf));form.locator('button:not([type]),button[type=submit]').click()
                 page.wait_for_url('**/research/report?**')
                 digest=hashlib.sha256(pdf.read_bytes()).hexdigest()
                 for lang in ('ar','en'):
